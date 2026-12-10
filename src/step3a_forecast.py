@@ -140,7 +140,8 @@ def main():
                "note": "Weather models assume a perfect day-ahead weather forecast; the no-weather "
                        "model uses no weather inputs (not even lagged temperature) and is the like-for-like comparison with the baseline."}
     best = main_m
-    json.dump(summary, open(c.TAB / "10_forecast_summary.json", "w"), indent=2)
+    with open(c.TAB / "10_forecast_summary.json", "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=2)
     print(summary)
 
     # ---- figures
