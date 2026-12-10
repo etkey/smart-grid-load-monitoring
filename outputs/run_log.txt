@@ -1,0 +1,86 @@
+
+===== Step 1 EDA & validation =====
+                                  Check                                    Result                    Expected
+                                Records                                     50000                       50000
+                             Time range 2024-01-01 00:00:00 → 2025-06-04 19:45:00                            
+         Irregular time steps (≠15 min)                                         0                           0
+                   Duplicate timestamps                                         0                           0
+    Missing values: Predicted Load (kW)                                        96 first day only (no history)
+Negative values in non-negative columns                                         0                           0
+
+                                     Check  Max abs error  Mean abs error    Unit  Tolerance  Violations  Violation rate %  Pass
+         3-phase power  P = √3·V·I·PF/1000       0.002271        0.000349      kW      0.010           0               0.0  True
+             Power factor  PF = P/√(P²+Q²)       0.000085        0.000023       -      0.001           0               0.0  True
+              Apparent power  S = √(P²+Q²)       0.001047        0.000306     kVA      0.010           0               0.0  True
+Energy balance  P = solar+wind+grid−export       0.001000        0.000175      kW      0.010           0               0.0  True
+       Voltage fluctuation  VF = (V−400)/4       0.001500        0.000649       %      0.010           0               0.0  True
+        Grid supply = max(0, P−solar−wind)       0.001000        0.000111      kW      0.010           0               0.0  True
+                 Night (00–04) solar power       0.000000        0.000000      kW      0.000           0               0.0  True
+   EN 50160 ±10 % band (non-fault records)            NaN             NaN records      0.000           0               0.0  True
+
+   Lag  Autocorrelation of load
+15 min                    0.984
+1 hour                    0.883
+ 1 day                    0.690
+1 week                    0.893
+
+===== Step 2 Rules =====
+                                  TP       TN   FP   FN  agreement_%  precision  recall
+Overload: I > 40 A             159.0  49841.0  0.0  0.0        100.0        1.0     1.0
+Overload: P > √3·V·40·PF/1000  159.0  49841.0  0.0  0.0        100.0        1.0     1.0
+Fault: VF < -3.5 %             102.0  49898.0  0.0  0.0        100.0        1.0     1.0
+rule_class
+NORMAL               49739
+OVERLOAD               159
+TRANSFORMER FAULT      102
+
+===== Step 3A Load forecast =====
+                                           MAE (kW)  RMSE (kW)  MAPE (%)     R²  MAE working hours (kW)  Daily-peak error (kW)
+Baseline: dataset Predicted Load              1.127      2.316    14.724  0.814                   2.474                  2.779
+Baseline: same slot last week                 1.322      2.718    16.992  0.744                   2.990                  3.167
+Ridge regression (no weather)                 0.832      1.484    10.288  0.924                   1.891                  2.196
+Random forest (no weather)                    0.761      1.398     8.674  0.932                   1.844                  2.628
+LightGBM (no weather)                         0.759      1.422     8.464  0.930                   1.855                  2.616
+Ridge regression (with weather)               0.850      1.481    11.060  0.924                   1.854                  2.243
+Random forest (with weather)                  0.656      1.196     7.753  0.950                   1.548                  2.460
+LightGBM (with weather)                       0.650      1.193     7.678  0.951                   1.535                  2.270
+LightGBM Huber, 3-seed avg (with weather)     0.600      1.197     7.066  0.950                   1.391                  3.148
+{'best_model': 'LightGBM (with weather)', 'best_mae': np.float64(0.6499439288716873), 'baseline_mae': np.float64(1.1267404467169), 'improvement_%': np.float64(42.31644645707926), 'no_weather_mae': np.float64(0.7586146828367909), 'no_weather_improvement_%': np.float64(32.67174485062244), 'lowest_mae_model': 'LightGBM Huber, 3-seed avg (with weather)', 'lowest_mae': np.float64(0.6003065709903355), 'lowest_mae_improvement_%': np.float64(46.72184062092466), 'huber_n_estimators': 572, 'note': 'Weather models assume a perfect day-ahead weather forecast; the no-weather model uses no weather inputs (not even lagged temperature) and is the like-for-like comparison with the baseline.'}
+
+===== Step 3B Overload warning =====
+                                  model  horizon (min)  threshold  PR-AUC  ROC-AUC  precision  recall    F1      TN    FP   FN   TP  events  events caught  event recall  false-alarm episodes  false alarms / month  warned before onset
+                    Logistic regression           15.0      0.996   0.577    0.988      0.707   0.439 0.542 29473.0  12.0 37.0 29.0    22.0           12.0         0.545                   3.0                 0.297                  0.0
+                               LightGBM           15.0      0.108   0.486    0.995      0.450   0.545 0.493 29441.0  44.0 30.0 36.0    22.0           13.0         0.591                  11.0                 1.089                  5.0
+ Baseline: persistence (overloaded now)           15.0        NaN     NaN      NaN      0.667   0.667 0.667 29463.0  22.0 22.0 44.0    22.0           18.0         0.818                   4.0                 0.396                  0.0
+Baseline: load now ≥ X kW (train-tuned)           15.0     27.208   0.629    0.998      0.628   0.742 0.681 29456.0  29.0 17.0 49.0    22.0           21.0         0.955                   2.0                 0.198                  5.0
+                    Logistic regression           30.0      0.995   0.291    0.955      0.522   0.182 0.270 29473.0  11.0 54.0 12.0    22.0            7.0         0.318                   3.0                 0.297                  0.0
+                               LightGBM           30.0      0.029   0.278    0.985      0.287   0.561 0.379 29392.0  92.0 29.0 37.0    22.0           15.0         0.682                  17.0                 1.683                  9.0
+ Baseline: persistence (overloaded now)           30.0        NaN     NaN      NaN      0.394   0.394 0.394 29444.0  40.0 40.0 26.0    22.0           12.0         0.545                  10.0                 0.990                  0.0
+Baseline: load now ≥ X kW (train-tuned)           30.0     27.025   0.356    0.992      0.388   0.470 0.425 29435.0  49.0 35.0 31.0    22.0           13.0         0.591                  10.0                 0.990                  4.0
+                    Logistic regression           60.0      0.993   0.163    0.936      0.222   0.030 0.053 29475.0   7.0 64.0  2.0    22.0            2.0         0.091                   2.0                 0.198                  1.0
+                               LightGBM           60.0      0.004   0.274    0.971      0.191   0.439 0.266 29359.0 123.0 37.0 29.0    22.0           12.0         0.545                  16.0                 1.584                 11.0
+ Baseline: persistence (overloaded now)           60.0        NaN     NaN      NaN      0.136   0.136 0.136 29425.0  57.0 57.0  9.0    22.0            5.0         0.227                  17.0                 1.683                  0.0
+Baseline: load now ≥ X kW (train-tuned)           60.0     26.290   0.150    0.979      0.145   0.273 0.189 29376.0 106.0 48.0 18.0    22.0            9.0         0.409                  25.0                 2.476                  6.0
+                    Logistic regression          120.0      0.985   0.141    0.923      0.167   0.030 0.051 29468.0  10.0 64.0  2.0    22.0            2.0         0.091                   3.0                 0.297                  2.0
+                               LightGBM          120.0      0.005   0.176    0.979      0.227   0.515 0.315 29362.0 116.0 32.0 34.0    22.0           12.0         0.545                  16.0                 1.584                 12.0
+ Baseline: persistence (overloaded now)          120.0        NaN     NaN      NaN      0.000   0.000 0.000 29412.0  66.0 66.0  0.0    22.0            0.0         0.000                  22.0                 2.179                  0.0
+Baseline: load now ≥ X kW (train-tuned)          120.0     22.308   0.036    0.937      0.042   0.439 0.077 28815.0 663.0 37.0 29.0    22.0            9.0         0.409                 100.0                 9.902                  9.0
+
+===== Step 3C Fault anomaly detection =====
+                                   PR-AUC  precision  recall     F1  flagged
+Isolation Forest (all electrical)   0.014      0.007    0.01  0.008    150.0
+Isolation Forest (voltage only)     1.000      0.680    1.00  0.810    150.0
+Physics rule VF < -3.5 %              NaN      1.000    1.00  1.000    102.0
+Transformer fault                     1
+Overload                             50
+Other (high export / low PF etc.)    99
+
+===== Step 3D Day-level overload risk =====
+train days 210 (21 overload days), test days 307 (21)
+                                    threshold  PR-AUC  ROC-AUC  flagged days  overload days caught  overload days  precision  recall
+Rule: working day & Tmax > 30.0 °C     30.000   0.671    0.880          58.0                  18.0           21.0      0.310   0.857
+Logistic regression                     0.230   0.611    0.883          92.0                  18.0           21.0      0.196   0.857
+LightGBM                                0.001   0.661    0.929          93.0                  19.0           21.0      0.204   0.905
+Missed by rule: ['2024-12-14', '2025-01-11', '2025-01-13']
+
+All outputs in ./outputs (figures/, tables/, models/)

@@ -1,0 +1,7 @@
+Check,Result,Expected
+Records,50000,50000
+Time range,2024-01-01 00:00:00 → 2025-06-04 19:45:00,
+Irregular time steps (≠15 min),0,0
+Duplicate timestamps,0,0
+Missing values: Predicted Load (kW),96,first day only (no history)
+Negative values in non-negative columns,0,0

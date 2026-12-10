@@ -1,0 +1,4 @@
+,PR-AUC,precision,recall,F1,flagged
+Isolation Forest (all electrical),0.013997057309658329,0.006666666666666667,0.00980392156862745,0.007936507936507936,150.0
+Isolation Forest (voltage only),1.0,0.68,1.0,0.8095238095238095,150.0
+Physics rule VF < -3.5 %,,1.0,1.0,1.0,102.0

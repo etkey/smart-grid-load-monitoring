@@ -1,0 +1,13 @@
+{
+  "best_model": "LightGBM (with weather)",
+  "best_mae": 0.6499439288716873,
+  "baseline_mae": 1.1267404467169,
+  "improvement_%": 42.31644645707926,
+  "no_weather_mae": 0.7586146828367909,
+  "no_weather_improvement_%": 32.67174485062244,
+  "lowest_mae_model": "LightGBM Huber, 3-seed avg (with weather)",
+  "lowest_mae": 0.6003065709903355,
+  "lowest_mae_improvement_%": 46.72184062092466,
+  "huber_n_estimators": 572,
+  "note": "Weather models assume a perfect day-ahead weather forecast; the no-weather model uses no weather inputs (not even lagged temperature) and is the like-for-like comparison with the baseline."
+}

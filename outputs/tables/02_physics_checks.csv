@@ -1,0 +1,9 @@
+Check,Max abs error,Mean abs error,Unit,Tolerance,Violations,Violation rate %,Pass
+3-phase power  P = √3·V·I·PF/1000,0.002271009266635815,0.00034862302361001406,kW,0.01,0,0.0,True
+Power factor  PF = P/√(P²+Q²),8.537698406763106e-05,2.3335421835114426e-05,-,0.001,0,0.0,True
+Apparent power  S = √(P²+Q²),0.001046792060550139,0.0003058392747144598,kVA,0.01,0,0.0,True
+Energy balance  P = solar+wind+grid−export,0.0010000000000047748,0.00017518000000024025,kW,0.01,0,0.0,True
+Voltage fluctuation  VF = (V−400)/4,0.0015000000000071623,0.000648580000000709,%,0.01,0,0.0,True
+"Grid supply = max(0, P−solar−wind)",0.0010000000000047748,0.00011078000000013724,kW,0.01,0,0.0,True
+Night (00–04) solar power,0.0,0.0,kW,1e-09,0,0.0,True
+EN 50160 ±10 % band (non-fault records),,,records,0.0,0,0.0,True
