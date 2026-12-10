@@ -102,7 +102,7 @@ LG, LR = "LightGBM", "Logistic regression"
 BL, PS = "Baseline: load now ≥ X kW (train-tuned)", "Baseline: persistence (overloaded now)"
 rule_name = [i for i in dr.index if i.startswith("Rule")][0]
 an_all, an_v = "Isolation Forest (all electrical)", "Isolation Forest (voltage only)"
-n_tests = 15
+n_tests = 17
 
 # ======================================================================= registry
 HEADS, TABLES, FIGURES = [], [], []
@@ -492,20 +492,27 @@ A(para("Figure 3.2 shows the architecture. The interface only calls the analysis
        "produces this report, and reads the result tables written by the pipeline. The checks and rules are "
        "recomputed for any loaded file, while the model results are those of the report, so the two cannot disagree. "
        "Table 3.6 lists the tabs."))
+A(para("A loaded file is validated before anything is shown. Missing columns, unreadable dates, text in numeric "
+       "columns, empty files and semicolon-separated files are handled with a message that names the column and the "
+       "row; unknown day types give a warning. When a file other than the dataset is loaded, the model tabs show a "
+       "notice that their results belong to the dataset of the report. Figures use the colours of this report, and "
+       "tables use plain column names with explanations as tooltips, because the users are engineers and operators "
+       "rather than data scientists."))
 fig(FIG / "report_app_architecture.png", "Figure 3.2. Architecture of the offline desktop application.", 15)
 tab("Table 3.6. Tabs of the desktop application.", ["Tab", "Content"], [
-    ["Overview", "Opening any CSV file; summary of records, period, energy, peak load, renewable share, label counts and checks; daily energy chart"],
-    ["Data quality", "Data quality table and the physics checks with errors and pass/fail status"],
-    ["Exploration", "Time series of up to three variables with date range and resolution; current against the 40 A rating; heatmap and daily profiles"],
-    ["Rules", "Rules against labels; interactive checker for voltage, current and overload limit; separation histograms"],
-    ["Load forecast", "Model comparison table; forecast against actual for any test week and model"],
-    ["Overload warning", "Results for all horizons and baselines; probability timeline with alarm threshold for any test period"],
-    ["Day-level risk", "Result table and daily maximum temperature figure of task 3D"],
-    ["Fault detection", "Isolation Forest and breakdown tables and voltage–current operating-point figure of task 3C"],
-    ["Export", "Saves all shown figures (interactive PNG/PDF and static PNG) and all tables (CSV and JSON) to a chosen folder"],
+    ["Header (all tabs)", "Loaded file, period, number of records, physics-check status and label counts; Open and Export buttons, also in the File menu (Ctrl+O, Ctrl+E)"],
+    ["Overview", "Records, period, energy, peak load, renewable generation relative to consumption, share of the load covered on site, label counts; daily energy chart"],
+    ["Data quality", "One-line verdict; data quality table; physics checks with largest error, tolerance and pass/fail"],
+    ["Exploration", "Up to three variables of the same unit for any period and resolution; current against the 40 A rating; heatmap and daily profiles by day type"],
+    ["Rules", "Rules against labels; interactive checker with adjustable overload and fault limits and one result per condition; separation histograms"],
+    ["Load forecast", "Models sorted by error with the best highlighted; forecast against actual for any test week and model, with public holidays marked"],
+    ["Overload warning", "Results per horizon in operator terms (overloads caught, warned in advance, false alarms per month); probability timeline on a log scale with alarm periods"],
+    ["Day-level risk", "Results of the rule and the models; daily maximum temperature of the test days with the rule threshold"],
+    ["Fault detection", "Detection results, what the detector flagged, and the voltage–current operating points of the loaded file"],
+    ["Export", "Choice of figures (PNG and PDF at a fixed size), report tables and tables of the loaded file; list of the saved files"],
 ], [2400, 6660], align=["left", "left"], bold_first_col=True)
 A(H2("3.8. Testing and Independent Audit"))
-A(para("Fifteen automated tests (Krekel et al., 2004) cover three areas (Table 3.7). The leakage tests overwrite "
+A(para("Seventeen automated tests (Krekel et al., 2004) cover three areas (Table 3.7). The leakage tests overwrite "
        "every measured column after the prediction time with independent random values (breaking rank- and "
        "order-preserving leaks), rebuild the features across multiple day types (weekday, Saturday, Sunday and "
        "holiday) and require them to stay unchanged. Weather columns are exempt only within the forecast day (and "
@@ -514,7 +521,7 @@ A(para("Fifteen automated tests (Krekel et al., 2004) cover three areas (Table 3
        "tested in the same way."))
 tab("Table 3.7. Automated tests.", ["Area", "Tests"], [
     ["Rules & metrics (unit tests)", "Boundary values of both rules; if-else classification; power form equals current form; confusion counts; event counting; warned-before-onset excludes ongoing overloads"],
-    ["Data integrity", "50,000 records at a regular 15-minute step; all physics checks pass; rules reproduce the labels"],
+    ["Data integrity", "50,000 records at a regular 15-minute step; all physics checks pass; missing values fail them; rules reproduce the labels; malformed files are rejected by the application with readable messages"],
     ["Leakage", "Day-ahead (with/without weather), warning (all horizons) and day-risk features unchanged under random future perturbation across multiple day types; target correctly shifted; 'Predicted Load' rebuilt from past load only"],
 ], [2400, 6660], align=["left", "left"], bold_first_col=True)
 A(para("In addition, the whole pipeline was audited independently to check for leakage, evaluation errors and bugs "
@@ -691,16 +698,22 @@ A(para("The lesson is that an unsupervised detector finds what is unusual in the
 A(H2("4.8. Offline Desktop Application"))
 A(para("The desktop application of Section 3.7 was implemented and packaged. The stand-alone folder built with "
        "PyInstaller (about 370 MB on Linux) was started outside the project folder in a clean environment without "
-       "access to the project's Python installation, and it opened all tabs. Figure 4.14 shows the overview tab, Figure 4.15 the rules tab "
-       "with the interactive checker and Figure 4.16 the forecast tab; Figure B.6 and Figure B.7 in Appendix B show two "
-       "further tabs. A Windows package has to be built on Windows with the same build script, because PyInstaller does "
-       "not cross-compile."))
+       "access to the project's Python installation, and it opened all tabs. It was also given twelve malformed or "
+       "unusual files (missing column, day-first dates, text in a numeric column, empty file, semicolon separator, "
+       "three days only, Turkish day types and others) and a read-only export folder; each case ends with a message "
+       "instead of a crash or a silent failure. Figure 4.14 shows the overview tab, Figure 4.15 the rules tab with the "
+       "interactive checker and Figure 4.16 the forecast tab; Figure B.6 and Figure B.7 in Appendix B show two further "
+       "tabs."))
+A(para("PyInstaller does not cross-compile, so the Windows package is built on a Windows machine. A GitHub Actions "
+       "workflow does this automatically on a Windows runner: it runs the tests and the pipeline, builds the "
+       "application, starts the executable in an automated start-up test and produces an installer and a portable "
+       "folder. The Windows package has not yet been tested by a user on a Windows computer."))
 fig(SHOT / "01_overview.png", "Figure 4.14. Overview tab of the desktop application.", 16)
 fig(SHOT / "04_rules.png", "Figure 4.15. Rules tab with the interactive rule checker.", 16)
 fig(SHOT / "05_load_forecast.png", "Figure 4.16. Load forecast tab with a test week of the main model.", 16)
 A(H2("4.9. Independent Audit and Corrections"))
 A(para("The independent review (Section 3.8) found no leakage in the features or the targets. It did find problems in "
-       "the evaluation and the tests, which were corrected before the results above were produced. Table 4.8 lists "
+       "the evaluation, the tests and the application, which were corrected before the results above were produced. Table 4.8 lists "
        "them. The most important correction concerned the warning task: before the audit, the only baseline used a "
        "hand-picked threshold while the models had tuned thresholds, and the event metric counted alarms raised during "
        "an ongoing overload as warnings. The earlier conclusion that the 15-minute warning was a success did not "
@@ -712,6 +725,7 @@ tab("Table 4.8. Findings of the independent audit and their correction.", ["Find
     ["Two leakage tests changed only the load column and one assertion could never fail.", "Tests now perturb every measured column; five injected leaks are detected."],
     ["The headline forecast gain compared a perfect-weather model with a no-weather baseline, and the no-weather matrix still contained yesterday's max temperature.", "Yesterday's max temperature moved to weather features; both weather-free and weather results reported with noise sensitivity (Table 4.4)."],
     ["The fault result on voltage alone was presented as a success although it is circular, and contamination = 0.003 was misstated as default.", "Reported as expected; prior-knowledge contamination = 0.003 disclosed; all-feature result is the informative one."],
+    ["The desktop application reported renewable generation as the 'renewable share of load', failed silently on export errors, accepted files with missing values as valid and could not be made smaller than 895 px.", "KPI split into generation/consumption and load covered on site; errors shown in dialogs; missing values fail the physics checks; scalable layout; file validation added."],
     ["Forecasts were weak on Mondays and after holidays.", f"Same-day-type lags added: with weather MAE 0.663 → {fm(fcv(F_MAIN))} kW (matched 22 Jan split); truly weather-free MAE reaches {fm(fcv(F_NW))} kW."],
 ], [4900, 4160], align=["left", "left"])
 A(H2("4.10. Discussion"))
@@ -752,7 +766,7 @@ tab("Table 5.1. Achievement of the objectives.", ["Objective", "Result", "Status
     ["O4: Day-ahead forecast", f"MAE {fm(fcv(F_NW))} kW without weather vs. {fm(fcv(F_BASE))} kW baseline", "Met"],
     ["O5: Overload warning", "Models beat tuned baselines from 1 h ahead; a temperature rule finds 18 of 21 overload days; short horizons solved by a threshold", "Partly met"],
     ["O6: Fault detection", "Measured honestly: unsupervised detection fails on all features; voltage limit suffices", "Met"],
-    ["O7: Offline application", "PySide6 application packaged and tested on Linux (incl. read-only folder); Windows build pending", "Mostly met"],
+    ["O7: Offline application", "PySide6 application packaged and tested on Linux; Windows installer built and start-up tested automatically, not yet tested on a Windows computer", "Mostly met"],
     ["O8: Reproducibility", f"One command reproduces all analysis outputs; {n_tests} tests incl. randomized leakage tests (gen.py external)", "Met"],
 ], [2500, 5160, 1400], align=["left", "left", "center"], bold_first_col=True)
 A(para("The project contributes a reusable protocol for load monitoring data: physical consistency checks and an energy "
@@ -767,10 +781,11 @@ A(para("Several limitations bound these conclusions. First, the dataset is synth
        "test set (January–June 2025) does not cover a full summer, and the overload warning test set contains only "
        "22 events, giving wide statistical uncertainty and unstable near-zero out-of-fold thresholds in tasks 3B and "
        "3D. Third, the weather-enabled models assume a perfect forecast (including a full-day maximum temperature "
-       "forecast in task 3B), and the stand-alone desktop package has only been built and tested on Linux."))
+       "forecast in task 3B), and the stand-alone desktop package has been tested by hand only on Linux; on Windows "
+       "it has only passed an automated start-up test."))
 A(para("Future work should run the same pipeline on measured data from a real feeder or building, add real day-ahead "
        "weather forecasts instead of observed weather, record machine schedules so that overload warnings can use "
-       "them, and build and test the Windows package of the application on the computers of its users."))
+       "them, and test the Windows package of the application on the computers of its users."))
 
 # ======================================================================= back matter
 A(H1("ACKNOWLEDGEMENT"))

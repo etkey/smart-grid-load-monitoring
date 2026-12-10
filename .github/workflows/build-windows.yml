@@ -38,9 +38,10 @@ jobs:
 
       - name: Build standalone Windows bundle (PyInstaller)
         run: |
-          python -m PyInstaller --noconfirm --clean --windowed --name SmartGridAnalysis `
+          python -m PyInstaller --noconfirm --clean --windowed --name SmartGridAnalysis --icon desktop\icon.ico `
             --distpath dist --workpath build `
             --add-data "src;src" `
+            --add-data "desktop\icon.png;desktop" `
             --add-data "data\raw_data.csv;data" `
             --add-data "outputs\tables;outputs\tables" `
             --add-data "outputs\figures;outputs\figures" `
@@ -76,7 +77,8 @@ jobs:
             choco install innosetup -y --no-progress
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           }
-          & $iscc desktop\installer.iss
+          $ver = (Select-String -Path desktop\main.py -Pattern '^APP_VERSION = "(.+)"').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$ver" desktop\installer.iss
           Get-Item dist_installer\SmartGridAnalysis-Setup.exe
 
       - name: Package portable Windows zip

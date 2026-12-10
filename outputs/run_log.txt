@@ -1,12 +1,12 @@
 
 ===== Step 1 EDA & validation =====
-                                  Check                                    Result                    Expected
-                                Records                                     50000                       50000
-                             Time range 2024-01-01 00:00:00 → 2025-06-04 19:45:00                            
-         Irregular time steps (≠15 min)                                         0                           0
-                   Duplicate timestamps                                         0                           0
-    Missing values: Predicted Load (kW)                                        96 first day only (no history)
-Negative values in non-negative columns                                         0                           0
+                                  Check                                    Result                   Expected
+                                Records                                     50000                      50000
+                             Time range 2024-01-01 00:00:00 → 2025-06-04 19:45:00                           
+         Irregular time steps (≠15 min)                                         0                          0
+                   Duplicate timestamps                                         0                          0
+    Missing values: Predicted Load (kW)                                        96 96 (first day: no history)
+Negative values in non-negative columns                                         0                          0
 
                                      Check  Max abs error  Mean abs error    Unit  Tolerance  Violations  Violation rate %  Pass
          3-phase power  P = √3·V·I·PF/1000       0.002271        0.000349      kW      0.010           0               0.0  True

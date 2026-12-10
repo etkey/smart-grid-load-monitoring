@@ -163,3 +163,32 @@ def test_predicted_load_uses_only_past_days(df):
 def test_warning_target_is_shifted(df):
     _, y = warning_matrix(df, 4)
     assert (y.iloc[:-4].values == df[c.OVERLOAD].iloc[4:].values).all()
+
+
+# ---------------------------------------------------------------- data validation (desktop app)
+def test_physics_checks_fail_on_missing_values(df):
+    d = df.copy()
+    d.loc[d.index[:6], c.I] = np.nan
+    ph = physics_checks(d)
+    assert not ph.loc[ph["Check"].str.startswith("3-phase"), "Pass"].iloc[0]
+
+
+def test_app_rejects_bad_files_with_readable_messages(tmp_path):
+    import os
+    import sys
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    sys.path.insert(0, str(c.ROOT / "desktop"))
+    from main import read_dataset, LoadError
+    raw = pd.read_csv(c.DATA_CSV, nrows=200)
+    cases = {"empty.csv": "", "missing.csv": raw.drop(columns=[c.EXPORT]).to_csv(index=False)}
+    bad_ts = raw.copy(); bad_ts[c.TS] = "31.12.2024 10:00"; cases["dates.csv"] = bad_ts.to_csv(index=False)
+    bad_num = raw.copy(); bad_num[c.I] = bad_num[c.I].astype(str); bad_num.loc[3, c.I] = "abc"
+    cases["text.csv"] = bad_num.to_csv(index=False)
+    expected = {"empty.csv": "empty", "missing.csv": "Grid Export", "dates.csv": "Timestamp", "text.csv": "abc"}
+    for name, text in cases.items():
+        f = tmp_path / name; f.write_text(text, encoding="utf-8")
+        with pytest.raises(LoadError, match=expected[name]):
+            read_dataset(f)
+    f = tmp_path / "semicolon.csv"; f.write_text(raw.to_csv(index=False, sep=";"), encoding="utf-8")
+    df, warnings = read_dataset(f)
+    assert len(df) == 200 and "hour" in df

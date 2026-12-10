@@ -11,8 +11,12 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pytest -q tests    # 15 tests
 .venv/bin/python desktop/main.py      # offline desktop app (PySide6), the main GUI
 .venv/bin/python desktop/screenshots.py  # capture app screenshots for the report
-bash desktop/build_app.sh             # stand-alone package -> dist/SmartGridAnalysis/ (build on the target OS)
+bash desktop/build_app.sh             # stand-alone Linux package -> dist/SmartGridAnalysis/
+# Windows (on a Windows PC): powershell -ExecutionPolicy Bypass -File desktop\build_app.ps1
+#   (also built automatically by .github/workflows/build-windows.yml: installer + portable zip)
 bash report/build.sh report/template_final.docx report/out   # final report -> report/out/Final_Report.docx/.pdf
+.venv/bin/python report/make_slide_figures.py && .venv/bin/python report/build_presentation.py
+                                      # presentation -> report/out/Final_Presentation.pptx (13 slides + 4 backup)
 .venv/bin/streamlit run app/dashboard.py   # optional browser dashboard (not part of the report)
 ```
 

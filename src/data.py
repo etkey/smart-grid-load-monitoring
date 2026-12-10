@@ -7,7 +7,12 @@ SEASONS = {12: "Winter", 1: "Winter", 2: "Winter", 3: "Spring", 4: "Spring", 5: 
 
 
 def load_data(path=c.DATA_CSV) -> pd.DataFrame:
-    df = pd.read_csv(path, parse_dates=[c.TS]).sort_values(c.TS).reset_index(drop=True)
+    return add_calendar(pd.read_csv(path, parse_dates=[c.TS]))
+
+
+def add_calendar(df: pd.DataFrame) -> pd.DataFrame:
+    """Sort by time and add the calendar columns used everywhere (hour, month, day type flags...)."""
+    df = df.sort_values(c.TS).reset_index(drop=True)
     df["hour"] = df[c.TS].dt.hour
     df["minute_of_day"] = df[c.TS].dt.hour * 60 + df[c.TS].dt.minute
     df["dayofweek"] = df[c.TS].dt.day_of_week

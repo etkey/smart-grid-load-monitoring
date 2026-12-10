@@ -49,6 +49,7 @@ STEPS_PER_WEEK = 672
 # Plot palette (validated reference palette, light mode)
 C1, C2, C3 = "#257de0", "#f47230", "#00b894"   # categorical slots 1-3
 C_RED = "#ec4647"
+C_HOLIDAY, C_OK, C_GREY = "#f2a600", "#008a17", "#b0b0b0"   # holiday line, "normal" state, context marks
 TEXT, TEXT2, GRIDC = "#191919", "#666666", "#e6e6e6"
 SEQ_CMAP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
 

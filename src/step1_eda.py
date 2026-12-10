@@ -8,24 +8,33 @@ from . import config as c
 from .data import load_data
 
 
+RAW_COLS_NONNEG = [c.V, c.I, c.P, c.SOLAR, c.WIND, c.GRID, c.EXPORT, c.S, c.GHI]
+DERIVED_COLS = {"hour", "minute_of_day", "dayofweek", "month", "date", "season", "is_workday", "is_working_day"}
+
+
 def quality_report(df):
+    """Completeness, time step, duplicates and value ranges (raw columns only)."""
     rows = []
     gaps = df[c.TS].diff().dropna()
-    rows.append(("Records", len(df), "50000"))
-    rows.append(("Time range", f"{df[c.TS].min()} → {df[c.TS].max()}", ""))
+    t0, t1 = df[c.TS].min(), df[c.TS].max()
+    expected_n = int((t1 - t0) / pd.Timedelta("15min")) + 1 if pd.notna(t0) and pd.notna(t1) else len(df)
+    rows.append(("Records", len(df), str(expected_n)))
+    rows.append(("Time range", f"{t0} → {t1}", ""))
     rows.append(("Irregular time steps (≠15 min)", int((gaps != pd.Timedelta("15min")).sum()), "0"))
     rows.append(("Duplicate timestamps", int(df[c.TS].duplicated().sum()), "0"))
     for col, n in df.isna().sum().items():
-        if n:
-            rows.append((f"Missing values: {col}", int(n), "first day only (no history)"))
-    num = df.select_dtypes("number")
-    rows.append(("Negative values in non-negative columns",
-                 int((num[[c.V, c.I, c.P, c.SOLAR, c.WIND, c.GRID, c.EXPORT, c.S, c.GHI]] < 0).sum().sum()), "0"))
+        if n and col not in DERIVED_COLS:
+            expected = "96 (first day: no history)" if col == c.PRED else "0"
+            rows.append((f"Missing values: {col}", int(n), expected))
+    neg = (df[[k for k in RAW_COLS_NONNEG if k in df]] < 0).sum().sum()
+    rows.append(("Negative values in non-negative columns", int(neg), "0"))
     return pd.DataFrame(rows, columns=["Check", "Result", "Expected"])
 
 
 def physics_checks(df):
-    """Error rates of the physical identities that must hold in the data."""
+    """Error rates of the physical identities that must hold in the data.
+
+    A missing value in any input of a check counts as a violation (it cannot be verified)."""
     p_calc = np.sqrt(3) * df[c.V] * df[c.I] * df[c.PF] / 1000
     pf_calc = df[c.P] / np.sqrt(df[c.P] ** 2 + df[c.Q] ** 2)
     s_calc = np.sqrt(df[c.P] ** 2 + df[c.Q] ** 2)
@@ -45,15 +54,17 @@ def physics_checks(df):
     ]
     rows = []
     for name, err, unit, tol in checks:
+        bad = (err > tol) | err.isna()
         rows.append({"Check": name, "Max abs error": err.max(), "Mean abs error": err.mean(),
                      "Unit": unit, "Tolerance": tol,
-                     "Violations": int((err > tol).sum()),
-                     "Violation rate %": 100 * (err > tol).mean(),
-                     "Pass": bool(err.max() <= tol)})
-    out_band = ((df.loc[normal, c.V] < c.EN50160_LOW) | (df.loc[normal, c.V] > c.EN50160_HIGH)).sum()
+                     "Violations": int(bad.sum()),
+                     "Violation rate %": 100 * bad.mean(),
+                     "Pass": bool(not bad.any())})
+    v = df.loc[normal, c.V]
+    out_band = ((v < c.EN50160_LOW) | (v > c.EN50160_HIGH) | v.isna()).sum()
     rows.append({"Check": "EN 50160 ±10 % band (non-fault records)", "Max abs error": np.nan,
                  "Mean abs error": np.nan, "Unit": "records", "Tolerance": 0,
-                 "Violations": int(out_band), "Violation rate %": 100 * out_band / normal.sum(),
+                 "Violations": int(out_band), "Violation rate %": 100 * out_band / max(normal.sum(), 1),
                  "Pass": bool(out_band == 0)})
     return pd.DataFrame(rows)
 
@@ -69,7 +80,7 @@ def lag_correlations(df):
 # ---------------------------------------------------------------- figures
 def fig_daily_energy(df):
     d = df.set_index(c.TS)[[c.P, c.SOLAR, c.WIND, c.GRID]].resample("D").sum() / 4  # kWh
-    d = d.rolling(7, center=True).mean()
+    d = d.rolling(7, center=True, min_periods=1).mean()
     fig, ax = plt.subplots(figsize=(11, 4))
     for col, lab, colr in [(c.P, "Consumption", c.C1), (c.SOLAR, "Solar", c.C2),
                            (c.GRID, "Grid import", c.C3)]:

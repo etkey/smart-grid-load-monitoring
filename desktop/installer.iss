@@ -1,7 +1,12 @@
+; Inno Setup script for the Windows installer. Build: ISCC.exe /DAppVersion=1.1.0 desktop\installer.iss
+#ifndef AppVersion
+  #define AppVersion "1.1.0"
+#endif
+
 [Setup]
 AppId={{8D6B2A1E-9C4F-4E7A-B1E2-4A7F9C3D8E12}
 AppName=Smart Grid Load Monitoring
-AppVersion=1.0.0
+AppVersion={#AppVersion}
 AppPublisher=Enes Talha Keles & Engin Celik
 DefaultDirName={autopf}\SmartGridAnalysis
 DefaultGroupName=Smart Grid Load Monitoring
@@ -12,7 +17,9 @@ OutputBaseFilename=SmartGridAnalysis-Setup
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
+ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+SetupIconFile=icon.ico
 UninstallDisplayIcon={app}\SmartGridAnalysis.exe
 
 [Languages]
