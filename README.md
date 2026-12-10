@@ -8,7 +8,7 @@ for a small commercial building in Adana (3-phase 400 V, 30 kWp PV, 10 kW wind t
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python run_all.py            # all steps -> outputs/
-.venv/bin/python -m pytest -q tests    # 15 tests
+.venv/bin/python -m pytest -q tests    # 17 tests
 .venv/bin/python desktop/main.py      # offline desktop app (PySide6), the main GUI
 .venv/bin/python desktop/screenshots.py  # capture app screenshots for the report
 bash desktop/build_app.sh             # stand-alone Linux package -> dist/SmartGridAnalysis/

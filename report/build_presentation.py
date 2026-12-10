@@ -134,7 +134,18 @@ def table(slide, x, y, w, header, rows, widths, size=14, highlight=None, row_h=0
     for r_ in t.rows:
         r_.height = Inches(row_h)
     tot = sum(widths)
-    num_col = [all(any(ch.isdigit() for ch in str(r[j])) or str(r[j]) in ("–", "Pass", "Fail") for r in rows) for j in range(len(header))]
+    def _is_num(v):
+        s = str(v).strip()
+        if s in ("–", "Pass", "Fail"):
+            return True
+        tok = s.split()[0] if s else ""
+        try:
+            float(tok.replace("−", "-").replace(",", ""))
+            return True
+        except ValueError:
+            return False
+
+    num_col = [all(_is_num(r[j]) for r in rows) for j in range(len(header))]
     for j, wd in enumerate(widths):
         t.columns[j].width = Inches(w * wd / tot)
     for i, row in enumerate([header] + rows):
@@ -148,8 +159,7 @@ def table(slide, x, y, w, header, rows, widths, size=14, highlight=None, row_h=0
             tf = cell.text_frame
             tf.text = str(val)
             p = tf.paragraphs[0]
-            num = any(ch.isdigit() for ch in str(val)) and not any(ch.isalpha() for ch in str(val).replace("kW", ""))
-            p.alignment = PP_ALIGN.RIGHT if (j and (num or str(val) in ("–", "Pass", "Fail"))) or (i == 0 and j and num_col[j]) else PP_ALIGN.LEFT
+            p.alignment = PP_ALIGN.RIGHT if (j and (_is_num(val) or (i == 0 and num_col[j]))) else PP_ALIGN.LEFT
             for r in p.runs:
                 r.font.name, r.font.size, r.font.color.rgb = FONT, Pt(size), INK
                 r.font.bold = i == 0 or (highlight is not None and i - 1 in highlight)
@@ -344,7 +354,7 @@ s = new_slide("An offline desktop tool lets engineers rerun the checks and rules
 picture(s, SHOT / "04_rules.png", M, 1.75, 8.3, 5.2)
 x0 = 9.2
 text(s, x0, 1.95, 3.55, 4.6, [
-    "9 tabs: data quality, exploration, rules, forecast, warnings, day risk, faults, export.",
+    "9 tabs: overview, data quality, exploration, rules, forecast, warnings, day risk, faults, export.",
     "No internet, server, browser or Python needed.",
     "Linux: tested. Windows: installer built and start-up tested automatically, not yet tested on a Windows PC."],
     size=18)
@@ -415,7 +425,10 @@ audit = [
 table(s, M, 1.75, W - 2 * M, ["Finding", "Correction"], audit, [6.4, 5.7], size=13)
 
 s = new_slide("Backup: physics consistency checks of the regenerated dataset", backup=True)
-rows = [[r["Check"], "–" if pd.isna(r["Max abs error"]) else f"{r['Max abs error']:.2g} {r['Unit']}",
+rows = [[r["Check"],
+         "–" if pd.isna(r["Max abs error"]) else (
+             f"{r['Max abs error']:.2g}" if str(r["Unit"]).strip() in ("-", "records")
+             else f"{r['Max abs error']:.2g} {r['Unit']}"),
          f"{r['Tolerance']:g}", f"{int(r['Violations'])}", "Pass" if r["Pass"] else "Fail"] for _, r in ph.iterrows()]
 table(s, M, 1.85, W - 2 * M, ["Check", "Largest error", "Tolerance", "Violations", "Result"], rows,
       [5.4, 2.0, 1.5, 1.5, 1.4], size=15)

@@ -27,7 +27,6 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QTabWidget, QWidget, Q
                                QAbstractItemView, QHeaderView, QGridLayout, QFrame, QPlainTextEdit, QSizePolicy)
 import matplotlib
 import matplotlib.dates as mdates
-matplotlib.use("QtAgg")
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
@@ -559,12 +558,14 @@ class MainWindow(QMainWindow):
     def refresh_overview(self):
         df = self.df
         p_sum = df[c.P].sum()
+        has_p = bool(pd.notna(p_sum) and p_sum > 0)
         vals = {"Records": f"{len(df):,}",
                 "Period": f"{df[c.TS].min():%d %b %Y} – {df[c.TS].max():%d %b %Y}",
                 "Total consumption": f"{p_sum / 4 / 1000:,.1f} MWh",
-                "Peak load": f"{df[c.P].max():.1f} kW",
-                "Renewable generation / consumption": f"{100 * (df[c.SOLAR].sum() + df[c.WIND].sum()) / p_sum:.0f} %",
-                "Load covered on site": f"{100 * (1 - df[c.GRID].sum() / p_sum):.0f} %",
+                "Peak load": f"{df[c.P].max():.1f} kW" if df[c.P].notna().any() else "–",
+                "Renewable generation / consumption": (f"{100 * (df[c.SOLAR].sum() + df[c.WIND].sum()) / p_sum:.0f} %"
+                                                       if has_p else "–"),
+                "Load covered on site": f"{100 * (1 - df[c.GRID].sum() / p_sum):.0f} %" if has_p else "–",
                 "Overload records": f"{int(df[c.OVERLOAD].sum())} ({100 * df[c.OVERLOAD].mean():.2f} %)",
                 "Transformer-fault records": f"{int(df[c.FAULT].sum())} ({100 * df[c.FAULT].mean():.2f} %)"}
         for k, v in vals.items():
@@ -761,18 +762,38 @@ class MainWindow(QMainWindow):
         self.rule_model.set(t)
         self.sep_plot.fig.clear()
         axes = self.sep_plot.fig.subplots(1, 2)
-        bins = np.linspace(0, max(56, df[c.I].max() + 1), 113)
-        axes[0].hist(df.loc[df[c.OVERLOAD] == 0, c.I], bins=bins, color=c.C1, log=True, label="Normal record")
-        axes[0].hist(df.loc[df[c.OVERLOAD] == 1, c.I], bins=bins, color=c.C2, log=True, label="Overload record")
+        i_vals = df[c.I].dropna()
+        if len(i_vals):
+            bins = np.linspace(0, max(56, float(i_vals.max()) + 1), 113)
+            i_norm = df.loc[df[c.OVERLOAD] == 0, c.I].dropna()
+            i_ol = df.loc[df[c.OVERLOAD] == 1, c.I].dropna()
+            if len(i_norm):
+                axes[0].hist(i_norm, bins=bins, color=c.C1, log=True, label="Normal record")
+            if len(i_ol):
+                axes[0].hist(i_ol, bins=bins, color=c.C2, log=True, label="Overload record")
+            if len(i_norm) or len(i_ol):
+                axes[0].legend()
+        else:
+            axes[0].text(0.5, 0.5, "No valid current values", ha="center", va="center", transform=axes[0].transAxes)
         axes[0].axvline(thr, color=c.TEXT, ls="--", lw=1); axes[0].set_xlabel("Current (A)")
         axes[0].set_ylabel("Records (log scale)"); axes[0].set_title("(a) Overload label against current")
-        axes[0].legend()
-        bins = np.linspace(df[c.VF].min() - 0.5, df[c.VF].max() + 0.5, 69)
-        axes[1].hist(df.loc[df[c.FAULT] == 0, c.VF], bins=bins, color=c.C1, log=True, label="No fault")
-        axes[1].hist(df.loc[df[c.FAULT] == 1, c.VF], bins=bins, color=c.C2, log=True, label="Transformer fault")
+
+        vf_vals = df[c.VF].dropna()
+        if len(vf_vals):
+            bins = np.linspace(float(vf_vals.min()) - 0.5, float(vf_vals.max()) + 0.5, 69)
+            vf_norm = df.loc[df[c.FAULT] == 0, c.VF].dropna()
+            vf_f = df.loc[df[c.FAULT] == 1, c.VF].dropna()
+            if len(vf_norm):
+                axes[1].hist(vf_norm, bins=bins, color=c.C1, log=True, label="No fault")
+            if len(vf_f):
+                axes[1].hist(vf_f, bins=bins, color=c.C2, log=True, label="Transformer fault")
+            if len(vf_norm) or len(vf_f):
+                axes[1].legend(loc="upper left")
+        else:
+            axes[1].text(0.5, 0.5, "No valid voltage fluctuation values", ha="center", va="center",
+                         transform=axes[1].transAxes)
         axes[1].axvline(fthr, color=c.TEXT, ls="--", lw=1); axes[1].set_xlabel("Voltage fluctuation (%)")
         axes[1].set_ylabel("Records (log scale)"); axes[1].set_title("(b) Fault label against voltage drop")
-        axes[1].legend(loc="upper left")
         self.sep_plot.draw()
 
     # Forecast -----------------------------------------------------------
@@ -1003,7 +1024,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Nothing to export", "Load a dataset first.")
             return
         self.tabs.setCurrentWidget(self.export_page)
-        if not folder:
+        if not isinstance(folder, (str, Path)):
             start = self.settings.value("export_dir",
                                         QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation))
             folder = QFileDialog.getExistingDirectory(self, "Choose an export folder", str(start))
