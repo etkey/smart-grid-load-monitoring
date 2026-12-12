@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from PySide6.QtCore import Qt, QAbstractTableModel, QDate, QLocale, QSize, QTimer, QSettings, QStandardPaths, QUrl
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QKeySequence
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QKeySequence, QPalette
 from PySide6.QtWidgets import (QApplication, QMainWindow, QTabWidget, QWidget, QVBoxLayout, QHBoxLayout,
                                QFormLayout, QLabel, QPushButton, QComboBox, QDateEdit, QTableView, QSplitter,
                                QFileDialog, QMessageBox, QGroupBox, QDoubleSpinBox, QListWidget, QCheckBox,
@@ -304,7 +304,7 @@ QGroupBox::title {{ subcontrol-origin: margin; left: 8px; padding: 0 4px; }}
 QHeaderView::section {{ background: #f3f6fa; border: 0; border-bottom: 1px solid #d0d7e2; padding: 4px 6px;
                         font-weight: 600; }}
 QTableView {{ gridline-color: #eef0f3; border: 1px solid #e3e7ee; selection-background-color: #cfe2f9;
-              selection-color: #1d2733; }}
+              selection-color: #1d2733; background: white; alternate-background-color: #f7f9fc; }}
 QPushButton {{ padding: 5px 12px; border: 1px solid #c4ccd8; border-radius: 4px; background: #f7f9fc; }}
 QPushButton:hover {{ background: #eef3fa; }}
 QPushButton[primary="true"] {{ background: {c.C1}; color: white; border: 1px solid {c.C1}; font-weight: 600; }}
@@ -1079,12 +1079,40 @@ def _excepthook(kind, value, tb):
         QMessageBox.critical(None, "Unexpected error", f"{kind.__name__}: {value}\n\nThe action was not completed.")
 
 
+def light_palette():
+    """Fixed light palette, independent of the system dark/light setting."""
+    pal = QPalette()
+    for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
+        for role, colr in [(QPalette.Window, "#ffffff"), (QPalette.WindowText, "#1d2733"),
+                           (QPalette.Base, "#ffffff"), (QPalette.AlternateBase, "#f7f9fc"),
+                           (QPalette.Text, "#1d2733"), (QPalette.PlaceholderText, "#8a93a0"),
+                           (QPalette.Button, "#f7f9fc"), (QPalette.ButtonText, "#1d2733"),
+                           (QPalette.BrightText, "#ffffff"), (QPalette.Highlight, "#cfe2f9"),
+                           (QPalette.HighlightedText, "#1d2733"), (QPalette.ToolTipBase, "#ffffff"),
+                           (QPalette.ToolTipText, "#1d2733"), (QPalette.Link, c.C1),
+                           (QPalette.Light, "#ffffff"), (QPalette.Midlight, "#eef0f3"), (QPalette.Mid, "#c4ccd8"),
+                           (QPalette.Dark, "#a0a7b2"), (QPalette.Shadow, "#5a6472")]:
+            pal.setColor(group, role, QColor(colr))
+    for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
+        pal.setColor(QPalette.Disabled, role, QColor("#a0a7b2"))
+    return pal
+
+
 def make_app(argv=None):
     QLocale.setDefault(QLocale.c())
+    if sys.platform == "win32":      # turn off Qt's Windows dark-mode support (must be set before QApplication)
+        os.environ.setdefault("QT_QPA_PLATFORM", "windows:darkmode=0")
     app = QApplication.instance() or QApplication(argv or sys.argv)
     app.setApplicationName("Smart Grid Analysis")
     app.setApplicationVersion(APP_VERSION)
-    app.setStyle("Fusion"); app.setPalette(app.style().standardPalette())   # light theme, also on dark systems
+    # Light theme on every OS. Since Qt 6.5 Fusion's standardPalette() follows the system colour scheme,
+    # so on Windows/Linux in dark mode it returned a dark palette while STYLE sets dark text -> unreadable
+    # tables. Ask Qt for the light scheme and set an explicit light palette instead.
+    try:
+        app.styleHints().setColorScheme(Qt.ColorScheme.Light)   # Qt >= 6.8
+    except AttributeError:
+        pass
+    app.setStyle("Fusion"); app.setPalette(light_palette())
     f = app.font(); f.setPointSize(10); app.setFont(f)
     app.setStyleSheet(STYLE)
     if ICON.exists():
