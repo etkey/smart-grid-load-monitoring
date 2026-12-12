@@ -62,6 +62,20 @@ def test_warned_before_onset_ignores_ongoing_overload():
     assert warned_before_onset(overload, alarm_clean_warning, h=1) == 1
 
 
+
+def test_week_bootstrap_keeps_weeks_whole_and_is_reproducible():
+    from src.bootstrap import WeekBootstrap, ratio
+    ts = pd.date_range("2024-08-05", periods=4 * 7 * 96, freq="15min")       # 4 whole weeks
+    y = np.zeros(len(ts)); y[:96] = 1                                        # positives only in week 1
+    wb = WeekBootstrap(ts, b=500, seed=1)
+    assert wb.M.shape == (500, 4) and (wb.M.sum(axis=1) == 4).all()
+    tot = wb.totals(ts, y)
+    assert set(np.unique(tot)) <= {0, 96, 192, 288, 384}                     # whole weeks only
+    assert np.array_equal(wb.M, WeekBootstrap(ts, b=500, seed=1).M)
+    share = ratio(tot, wb.totals(ts))
+    assert np.nanmin(share) >= 0 and np.nanmax(share) <= 1
+
+
 # ---------- data integrity
 def test_data_shape_and_regular_time(df):
     assert len(df) == 50000

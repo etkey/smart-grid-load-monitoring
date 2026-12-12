@@ -857,8 +857,9 @@ class MainWindow(QMainWindow):
     def _warning_tab(self):
         intro = note("<b>Early overload warning.</b> At time t, predict an overload at t + h from information "
                      "available at t. <i>Warned in advance</i> counts only alarms raised before the overload "
-                     "started. Up to 30 min ahead a simple load threshold beats the models; from about 1 h "
-                     "ahead LightGBM is better. Hover over a column header for its meaning.")
+                     "started. 15 min ahead a simple load threshold beats the models, at 30 min neither is clearly "
+                     "better, and from about 1 h ahead LightGBM is better (95 % bootstrap interval above zero, "
+                     "but the gain is small). Hover over a column header for its meaning.")
         self.ow_tab = read_table("11_overload_warning_results.csv")
         ctl = QHBoxLayout()
         self.ow_h = QComboBox(); self.ow_h.addItems(["15 min", "30 min", "60 min", "120 min"])

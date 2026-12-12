@@ -176,16 +176,26 @@ save(fig, "s08_weather_noise.png")
 
 # ---------------------------------------------------------------- 9 overload warning horizon
 ow = pd.read_csv(c.TAB / "11_overload_warning_results.csv")
+owci = pd.read_csv(c.TAB / "18_overload_warning_ci.csv")
+owci = owci[owci["metric"] == "PR-AUC"]
+H = [15, 30, 60, 120]
 fig, ax = plt.subplots(figsize=(8.2, 4.8))
-for m, lab, colr in [("LightGBM", "LightGBM", c.C1), ("Baseline: load now ≥ X kW (train-tuned)", "Load threshold", c.C2)]:
-    r = ow[ow["model"] == m].sort_values("horizon (min)")
-    ax.plot(r["horizon (min)"], r["PR-AUC"], color=colr, marker="o", ms=9)
-    label_end(ax, 120, r["PR-AUC"].iloc[-1], lab, colr)
-ax.axvspan(10, 45, color="#fdebe1", zorder=0); ax.axvspan(45, 130, color="#e8f1fc", zorder=0)
-ax.text(27, 0.72, "threshold\nbetter", ha="center", fontsize=14, color=c.C2)
-ax.text(87, 0.72, "LightGBM better", ha="center", fontsize=14, color=c.C1)
-ax.set_xticks([15, 30, 60, 120]); ax.set_xlim(10, 130); ax.set_ylim(0, 0.8)
+for m, lab, colr, dx in [("LightGBM", "LightGBM", c.C1, -0.07),
+                         ("Baseline: load now ≥ X kW (train-tuned)", "Load threshold", c.C2, 0.07)]:
+    r = ow[ow["model"] == m].set_index("horizon (min)").loc[H, "PR-AUC"].astype(float)
+    ci_ = owci[owci["model"] == m].set_index("horizon (min)").loc[H]
+    xs = np.arange(len(H)) + dx
+    ax.errorbar(xs, r.values, yerr=[r.values - ci_["low"].values, ci_["high"].values - r.values],
+                color=colr, marker="o", ms=9, capsize=5, elinewidth=1.6)
+    label_end(ax, xs[-1] + 0.05, r.values[-1], lab, colr)
+ax.axvspan(-0.5, 0.5, color="#fdebe1", zorder=0); ax.axvspan(0.5, 1.5, color="#f1f1f1", zorder=0)
+ax.axvspan(1.5, 3.5, color="#e8f1fc", zorder=0)
+ax.text(0, 0.86, "threshold\nbetter", ha="center", fontsize=14, color=c.C2)
+ax.text(1, 0.86, "no clear\nwinner", ha="center", fontsize=14, color=MUTED)
+ax.text(2.5, 0.86, "LightGBM better", ha="center", fontsize=14, color=c.C1)
+ax.set_xticks(range(len(H)), [str(h) for h in H]); ax.set_xlim(-0.5, 4.45); ax.set_ylim(0, 0.95)
 ax.set_xlabel("Warning horizon (minutes ahead)"); ax.set_ylabel("PR-AUC (higher is better)")
+ax.text(2.5, 0.77, "bars: 95 % interval per method;\nzones: paired difference", fontsize=12, color=MUTED, ha="center")
 save(fig, "s09_warning_horizon.png")
 
 # ---------------------------------------------------------------- 10 day-level risk

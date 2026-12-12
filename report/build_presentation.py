@@ -57,12 +57,31 @@ def owv(model, h, col):
 LG, BL = "LightGBM", "Baseline: load now"
 dr = pd.read_csv(TAB / "15_day_risk_results.csv", index_col=0)
 rule = dr.iloc[0]
+owd = pd.read_csv(TAB / "19_overload_warning_diff_ci.csv")
+drd = pd.read_csv(TAB / "21_day_risk_diff_ci.csv")
+
+
+def od(h, metric):
+    r = owd[(owd["horizon (min)"] == h) & (owd["metric"] == metric)].iloc[0]
+    return r["low"], r["high"]
+
+
+def dd_(model, metric):
+    r = drd[(drd["model"] == model) & (drd["metric"] == metric)].iloc[0]
+    return r["low"], r["high"]
+
+
+def sg(v, d=2):
+    t = f"{v:+.{d}f}"
+    if float(t) == 0:
+        t = t[1:]
+    return t.replace("-", "−")
 fa = pd.read_csv(TAB / "13_fault_anomaly_results.csv", index_col=0)
 fb = pd.read_csv(TAB / "14_anomaly_flag_breakdown.csv", index_col=0)["records"]
 ol = df[df[c.OVERLOAD] == 1]
 ol_wd, ol_sat, ol_summer = int((ol[c.DAYTYPE] == "Weekday").sum()), int((ol[c.DAYTYPE] == "Saturday").sum()), \
     int(ol["month"].between(6, 9).sum())
-n_tests = 17
+n_tests = 18
 
 # ------------------------------------------------------------------ helpers
 prs = Presentation()
@@ -286,7 +305,7 @@ text(s, x0, 2.0, 4.0, 4.2, [
     "Weather inputs pay off only with a good local temperature forecast."], size=20)
 
 # ================================================================== 9 warning
-s = new_slide("Up to 30 minutes ahead a load threshold is better; from 1 hour ahead LightGBM warns earlier",
+s = new_slide("15 minutes ahead a load threshold is better; from 1 hour ahead LightGBM warns earlier",
               f"The warning task asks at time t whether the feeder will be overloaded at t plus h. The audit changed our "
               f"conclusion here: short horizons are mostly persistence. 15 minutes ahead, a threshold on the present "
               f"load, tuned on the training data, ranks overloads better than any model. From one hour ahead LightGBM "
@@ -294,7 +313,11 @@ s = new_slide("Up to 30 minutes ahead a load threshold is better; from 1 hour ah
               f"test period had started, against {int(owv(BL, 60, 'warned before onset'))} for the threshold, with "
               f"{owv(LG, 60, 'false alarms / month'):.1f} false alarms per month. The precision-recall area is "
               f"{owv(LG, 60, 'PR-AUC'):.2f} against {owv(BL, 60, 'PR-AUC'):.2f}: better, but from a low base. "
-              f"[about 80 s]")
+              f"With only 22 events we checked whether this is luck, with a weekly block bootstrap: we resample whole "
+              f"test weeks two thousand times and score both methods on the same events. The bars are wide, but the "
+              f"paired difference at one hour stays above zero: plus {od(60, 'PR-AUC')[0]:.3f} to plus "
+              f"{od(60, 'PR-AUC')[1]:.2f} in PR-AUC. At 30 minutes neither method is clearly better. So the gain "
+              f"is real on this test set, but small. [about 90 s]")
 picture(s, SF / "s09_warning_horizon.png", M, 1.75, 7.6, 4.5)
 x0 = 8.75
 text(s, x0, 1.9, 4.0, 0.4, "1 hour ahead, 22 test events:", size=18, color=MUTED)
@@ -302,8 +325,9 @@ stat(s, x0, 2.4, 4.0, f"{int(owv(LG, 60, 'warned before onset'))} / 22",
      f"warned before onset\n(threshold: {int(owv(BL, 60, 'warned before onset'))} / 22)")
 stat(s, x0, 4.1, 4.0, f"{owv(LG, 60, 'false alarms / month'):.1f}",
      f"false alarms per month\n(threshold: {owv(BL, 60, 'false alarms / month'):.1f})")
-takeaway(s, f"PR-AUC at 1 h: {owv(LG, 60, 'PR-AUC'):.2f} against {owv(BL, 60, 'PR-AUC'):.2f}, better than the "
-            f"threshold but from a low base.")
+takeaway(s, f"1 h, paired 95 % interval of LightGBM minus threshold: PR-AUC {sg(od(60, 'PR-AUC')[0], 3)} to "
+            f"{sg(od(60, 'PR-AUC')[1])}, warned before onset {sg(od(60, 'warned before onset (share)')[0] * 22, 1)} to "
+            f"{sg(od(60, 'warned before onset (share)')[1] * 22, 1)} of 22 events. Real, but small.")
 
 # ================================================================== 10 day risk
 lr, lg = dr.loc["Logistic regression"], dr.loc["LightGBM"]
@@ -315,12 +339,15 @@ s = new_slide(f"One rule, working day and Tmax > 30 °C, flags {int(rule['overlo
               f"Logistic regression and LightGBM need {int(lr['flagged days'])} to {int(lg['flagged days'])} alarms to "
               f"catch {int(lr['overload days caught'])} to {int(lg['overload days caught'])}. The three missed days are "
               f"cold winter mornings with heating overloads around half past nine, a pattern that never occurs in the "
-              f"training period. For an operator this is the most useful result: plan the afternoon machines on "
-              f"flagged days. [about 70 s]")
+              f"training period. The bootstrap confirms that the models do not beat the rule: the PR-AUC difference "
+              f"to LightGBM runs from minus {-dd_(LG, 'PR-AUC')[0]:.2f} to plus {dd_(LG, 'PR-AUC')[1]:.2f}, while the "
+              f"rule is clearly more precise. For an operator this is the most useful result: plan the afternoon "
+              f"machines on flagged days. [about 75 s]")
 picture(s, SF / "s10_day_risk.png", M, 1.75, W - 2 * M, 4.45)
 takeaway(s, f"Rule: {int(rule['flagged days'])} days flagged, {int(rule['overload days caught'])} caught. Logistic "
             f"regression and LightGBM: {int(lr['flagged days'])}–{int(lg['flagged days'])} days flagged, "
-            f"{int(lr['overload days caught'])}–{int(lg['overload days caught'])} caught.")
+            f"{int(lr['overload days caught'])}–{int(lg['overload days caught'])} caught. PR-AUC gap to LightGBM: "
+            f"{sg(dd_(LG, 'PR-AUC')[0])} to {sg(dd_(LG, 'PR-AUC')[1])} (95 %).")
 
 # ================================================================== 11 faults
 iso = fa.loc["Isolation Forest (all electrical)"]
@@ -365,7 +392,7 @@ s = new_slide("Physics checks and simple baselines decided which machine-learnin
               f"model. Second, tomorrow's load can be forecast {gain_nw:.0f} percent better than the supplied forecast "
               f"without weather data, and the day-level overload risk is a one-line rule. Third, machine learning adds "
               f"value only where the baseline cannot reach: overload warnings from one hour ahead. The limits: the "
-              f"data are synthetic, the warning test has only 22 events, the weather results assume a perfect "
+              f"data are synthetic, the warning test has only 22 events, so the intervals are wide, the weather results assume a perfect "
               f"forecast, and unsupervised fault detection did not work. The next step is to run the same pipeline on "
               f"measured data from a real feeder. Thank you; we are happy to take questions. [about 70 s]")
 items = [
@@ -373,14 +400,14 @@ items = [
     ("2", "Simple where simple works.", f"Day-ahead forecast {gain_nw:.0f} % better without weather; a one-line rule "
      f"catches {int(rule['overload days caught'])} of {int(rule['overload days'])} overload days."),
     ("3", "Machine learning where it adds value.", f"From 1 h ahead LightGBM warns before {int(owv(LG, 60, 'warned before onset'))} "
-     f"of 22 overloads start; the threshold manages {int(owv(BL, 60, 'warned before onset'))}."),
+     f"of 22 overloads start, the threshold {int(owv(BL, 60, 'warned before onset'))}: real, but small."),
 ]
 for i, (num, head, body) in enumerate(items):
     y = 1.9 + i * 1.2
     text(s, M, y, 0.6, 0.8, num, size=36, bold=True, color=BLUE)
     text(s, M + 0.75, y + 0.05, W - 2 * M - 0.75, 1.0, [[(head + " ", {"bold": True}), (body, {})]], size=20)
 text(s, M, 5.65, W - 2 * M, 0.9, [[("Limits: ", {"bold": True, "color": MUTED}),
-     ("synthetic data · 22 warning test events · weather results assume a perfect forecast · unsupervised fault "
+     ("synthetic data · 22 warning test events (wide 95 % intervals) · weather results assume a perfect forecast · unsupervised fault "
       "detection failed. Next: the same pipeline on measured feeder data.", {"color": MUTED})]], size=18)
 text(s, M, 6.65, W - 2 * M, 0.4, f"Code, tests, report and application: {REPO}", size=16, color=MUTED)
 
@@ -407,6 +434,32 @@ for h in (15, 30, 60, 120):
 table(s, M, 1.75, W - 2 * M, ["Horizon", "Method", "PR-AUC", "Events caught", "Warned before onset",
                               "False alarms / month"], rows, [1.2, 3.2, 1.2, 1.7, 2.2, 2.3], size=13, row_h=0.285,
       highlight=[i for i, r in enumerate(rows) if r[1] == "LightGBM" and r[0] in ("60 min", "120 min")])
+
+s = new_slide("Backup: 95 % weekly block-bootstrap intervals (2,000 replicates, thresholds fixed from training)",
+              backup=True)
+rows = []
+for h in (15, 30, 60, 120):
+    pr_d = owv(LG, h, "PR-AUC") - owv(BL, h, "PR-AUC")
+    wb_d = owv(LG, h, "warned before onset") - owv(BL, h, "warned before onset")
+    fa_d = owv(LG, h, "false alarms / month") - owv(BL, h, "false alarms / month")
+    lo, hi = od(h, "PR-AUC"); wl, wh = od(h, "warned before onset (share)"); fl, fh = od(h, "false alarms / month")
+    rows.append([f"{h} min", f"{sg(pr_d, 3)} ({sg(lo, 3)} to {sg(hi, 3)})",
+                 f"{sg(wb_d, 0)} ({sg(wl * 22, 1)} to {sg(wh * 22, 1)})", f"{sg(fa_d, 1)} ({sg(fl, 1)} to {sg(fh, 1)})"])
+text(s, M, 1.7, W - 2 * M, 0.4, "Overload warning: LightGBM minus the tuned load threshold, same 22 test events",
+     size=16, color=MUTED)
+table(s, M, 2.1, W - 2 * M, ["Horizon", "PR-AUC", "Events warned before onset", "False alarms / month"], rows,
+      [1.6, 3.6, 3.6, 3.3], size=14, highlight=[2])
+rows = []
+for m in ("LightGBM", "Logistic regression"):
+    r = dr.loc[m]
+    lo, hi = dd_(m, "PR-AUC"); pl, ph_ = dd_(m, "precision")
+    rows.append([m, f"{sg(r['PR-AUC'] - rule['PR-AUC'])} ({sg(lo)} to {sg(hi)})",
+                 f"{sg(r['precision'] - rule['precision'])} ({sg(pl)} to {sg(ph_)})"])
+text(s, M, 4.3, W - 2 * M, 0.4, f"Day-level risk: model minus the rule, same {int(rule['overload days'])} overload days",
+     size=16, color=MUTED)
+table(s, M, 4.7, W - 2 * M, ["Model", "PR-AUC", "Precision"], rows, [3.6, 4.3, 4.2], size=14)
+text(s, M, 6.0, W - 2 * M, 0.6, "Whole calendar weeks are resampled so that correlated records stay together. "
+     "An interval that excludes zero means a difference on this test set, not on a real building.", size=14, color=MUTED)
 
 s = new_slide("Backup: findings of the independent audit and their correction (report Table 4.8)", backup=True)
 audit = [

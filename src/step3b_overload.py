@@ -10,6 +10,7 @@ Decision threshold chosen by grouped CV (week groups) on the training period onl
 Baselines (thresholds also tuned on train only): persistence ("overloaded now") and
 "load now >= X kW". An event counts as *warned before onset* only if an alarm was issued
 before the overload started (alarms issued during an ongoing overload are persistence, not warning).
+Uncertainty: 95 % weekly block-bootstrap intervals on the test period, paired across methods (src/bootstrap.py).
 """
 import joblib
 import numpy as np
@@ -26,6 +27,7 @@ import lightgbm as lgb
 from . import config as c
 from .data import load_data
 from .features import calendar_features, same_daytype_lag_features
+from .bootstrap import WeekBootstrap, ratio, ci, weighted_ap, B
 
 TRAIN_END = "2024-08-01"
 HORIZONS = [1, 2, 4, 8]   # steps of 15 min
@@ -84,43 +86,49 @@ def best_f1_threshold(y, prob):
     return float(th[np.nanargmax(f1[:-1])])
 
 
+def event_runs(y):
+    """(start, end) index pairs of runs of consecutive 1s."""
+    y = np.asarray(y).astype(int)
+    starts = np.flatnonzero((y == 1) & (np.r_[0, y[:-1]] == 0))
+    ends = np.flatnonzero((y == 1) & (np.r_[y[1:], 0] == 0))
+    return list(zip(starts, ends))
+
+
+def caught_flags(y_true, y_pred):
+    """Per event (run of overload records): 1 if any record in it is predicted."""
+    y_pred = np.asarray(y_pred).astype(int)
+    return [(s, int(y_pred[s:e + 1].any())) for s, e in event_runs(y_true)]
+
+
+def false_alarm_starts(y_true, y_pred):
+    """Start index of every run of alarms that does not touch a true record."""
+    y_true = np.asarray(y_true).astype(int)
+    return [s for s, e in event_runs(y_pred) if not y_true[s:e + 1].any()]
+
+
 def event_metrics(ts, y_true, y_pred):
     """Event = run of consecutive overload records. Caught if any record in it is predicted."""
-    y_true = np.asarray(y_true).astype(int); y_pred = np.asarray(y_pred).astype(int)
-    starts = np.flatnonzero((y_true == 1) & (np.r_[0, y_true[:-1]] == 0))
-    caught = 0
-    for s in starts:
-        e = s
-        while e + 1 < len(y_true) and y_true[e + 1] == 1:
-            e += 1
-        caught += int(y_pred[s:e + 1].any())
-    # false alarm episodes: runs of predictions that do not touch a true record
-    fa_starts = np.flatnonzero((y_pred == 1) & (np.r_[0, y_pred[:-1]] == 0))
-    false_alarms = 0
-    for s in fa_starts:
-        e = s
-        while e + 1 < len(y_pred) and y_pred[e + 1] == 1:
-            e += 1
-        false_alarms += int(not y_true[s:e + 1].any())
+    flags = caught_flags(y_true, y_pred)
+    caught = sum(f for _, f in flags)
+    false_alarms = len(false_alarm_starts(y_true, y_pred))
     months = (pd.Series(ts).max() - pd.Series(ts).min()).days / 30.4
-    return {"events": len(starts), "events caught": caught,
-            "event recall": caught / len(starts) if len(starts) else np.nan,
+    return {"events": len(flags), "events caught": caught,
+            "event recall": caught / len(flags) if flags else np.nan,
             "false-alarm episodes": false_alarms, "false alarms / month": false_alarms / months}
+
+
+def warned_flags(overload, alarm, h):
+    """Per event: 1 if warned before onset (see warned_before_onset)."""
+    y = np.asarray(overload).astype(int); a = np.asarray(alarm).astype(int)
+    return [(s, int(any(a[t] and y[t] == 0 for t in range(max(0, s - h), s) if t + h <= e)))
+            for s, e in event_runs(y)]
 
 
 def warned_before_onset(overload, alarm, h):
     """overload[t]: label at t (unshifted); alarm[t]: alarm issued at t for time t+h.
     An event starting at s is warned before onset if some alarm issued at t in [s-h, s-1]
     while the feeder is NOT already overloaded (overload[t] == 0) targets a time inside the event."""
-    y = np.asarray(overload).astype(int); a = np.asarray(alarm).astype(int)
-    starts = np.flatnonzero((y == 1) & (np.r_[0, y[:-1]] == 0))
-    warned = 0
-    for s in starts:
-        e = s
-        while e + 1 < len(y) and y[e + 1] == 1:
-            e += 1
-        warned += int(any(a[t] and y[t] == 0 for t in range(max(0, s - h), s) if t + h <= e))
-    return warned
+    return sum(f for _, f in warned_flags(overload, alarm, h))
 
 
 def run_horizon(df, h, save=False):
@@ -129,14 +137,21 @@ def run_horizon(df, h, save=False):
     X, y, ts = X[ok], y[ok].astype(int), df.loc[ok, c.TS]
     tr, te = ts < TRAIN_END, ts >= TRAIN_END
     groups = ts[tr].dt.isocalendar().week.values
-    out, probs = {}, {}
+    out, probs, boot = {}, {}, {}
     test_idx = X.index[te]
     span = slice(test_idx.min(), test_idx.max() + h)
+    ts_te, ts_span = ts[te].values, df.loc[span, c.TS].values
 
     def score(name, thr, pred, prob=None):
         cm = confusion_matrix(y[te], pred, labels=[0, 1])
         alarm = pd.Series(0, index=df.index)
         alarm.loc[test_idx] = np.asarray(pred)
+        cf = caught_flags(y[te].values, pred)
+        wf = warned_flags(df.loc[span, c.OVERLOAD].values, alarm.loc[span].values, h)
+        boot[name] = {"prob": prob,
+                      "caught": (ts_te[[i for i, _ in cf]], np.array([f for _, f in cf])),
+                      "warned": (ts_span[[i for i, _ in wf]], np.array([f for _, f in wf])),
+                      "fa": ts_te[false_alarm_starts(y[te].values, pred)]}
         out[name] = {"horizon (min)": 15 * h, "threshold": thr,
                      "PR-AUC": average_precision_score(y[te], prob) if prob is not None else np.nan,
                      "ROC-AUC": roc_auc_score(y[te], prob) if prob is not None else np.nan,
@@ -169,23 +184,56 @@ def run_horizon(df, h, save=False):
           X.loc[te, "load_now"].values)
     extra = {"load_now": X.loc[te, "load_now"].values, "y_test": y[te].values, "ts_test": ts[te].values, "probs": probs,
              "imp": imp if save else None}
-    return pd.DataFrame(out).T, extra
+    return pd.DataFrame(out).T, extra, bootstrap_horizon(h, ts_te, y[te].values, boot)
+
+
+LG_NAME, TH_NAME = "LightGBM", "Baseline: load now ≥ X kW (train-tuned)"
+
+
+def bootstrap_horizon(h, ts_te, y_te, boot):
+    """Weekly block bootstrap of the test period (thresholds fixed): CIs per method + paired differences."""
+    wb = WeekBootstrap(ts_te)
+    months = (pd.Series(ts_te).max() - pd.Series(ts_te).min()).days / 30.4
+    W = wb.record_weights(ts_te)
+    reps, rows = {}, []
+    for name, d in boot.items():
+        r = {"event recall": ratio(wb.totals(d["caught"][0], d["caught"][1]), wb.totals(d["caught"][0])),
+             "warned before onset (share)": ratio(wb.totals(d["warned"][0], d["warned"][1]), wb.totals(d["warned"][0])),
+             "false alarms / month": wb.totals(d["fa"]) / months if len(d["fa"]) else np.zeros(len(wb.M))}
+        if d["prob"] is not None:
+            r["PR-AUC"] = weighted_ap(y_te, d["prob"], W)
+        reps[name] = r
+        for metric, v in r.items():
+            lo, hi = ci(v)
+            rows.append({"horizon (min)": 15 * h, "model": name, "metric": metric, "low": lo, "high": hi})
+    diffs = []
+    for metric in ["PR-AUC", "event recall", "warned before onset (share)", "false alarms / month"]:
+        dv = reps[LG_NAME][metric] - reps[TH_NAME][metric]
+        lo, hi = ci(dv)
+        diffs.append({"horizon (min)": 15 * h, "metric": metric, "low": lo, "high": hi,
+                      "P(LightGBM > threshold)": float(np.nanmean(dv > 0))})
+    return pd.DataFrame(rows), pd.DataFrame(diffs)
 
 
 def main():
     c.set_style()
     df = load_data()
-    all_res = []
+    all_res, all_ci, all_diff = [], [], []
     for h in HORIZONS:
-        res, extra = run_horizon(df, h, save=(h == MAIN_H))
+        res, extra, (ci_tab, diff_tab) = run_horizon(df, h, save=(h == MAIN_H))
         res.insert(0, "model", res.index)
-        all_res.append(res)
+        all_res.append(res); all_ci.append(ci_tab); all_diff.append(diff_tab)
         if h == MAIN_H:
             main_extra, main_res = extra, res
     allr = pd.concat(all_res, ignore_index=True)
     allr.to_csv(c.TAB / "11_overload_warning_results.csv", index=False)
     pd.set_option("display.width", 250)
     print(allr.round(3).to_string(index=False))
+    pd.concat(all_ci, ignore_index=True).to_csv(c.TAB / "18_overload_warning_ci.csv", index=False)
+    dif = pd.concat(all_diff, ignore_index=True)
+    dif.to_csv(c.TAB / "19_overload_warning_diff_ci.csv", index=False)
+    print(f"\n95 % weekly block-bootstrap CIs ({B} replicates), LightGBM minus load threshold:")
+    print(dif.round(3).to_string(index=False))
 
     # predictions for the dashboard
     pd.DataFrame({c.TS: main_extra["ts_test"], "actual_overload_in_1h": main_extra["y_test"],

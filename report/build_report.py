@@ -60,6 +60,10 @@ ow = pd.read_csv(TAB / "11_overload_warning_results.csv")
 dr = pd.read_csv(TAB / "15_day_risk_results.csv", index_col=0)
 an = pd.read_csv(TAB / "13_fault_anomaly_results.csv", index_col=0)
 anb = pd.read_csv(TAB / "14_anomaly_flag_breakdown.csv", index_col=0)["records"]
+owci = pd.read_csv(TAB / "18_overload_warning_ci.csv")
+owd = pd.read_csv(TAB / "19_overload_warning_diff_ci.csv")
+drci = pd.read_csv(TAB / "20_day_risk_ci.csv")
+drd = pd.read_csv(TAB / "21_day_risk_diff_ci.csv")
 
 e_load = df[c.P].sum() / 4 / 1000
 e_solar = df[c.SOLAR].sum() / 4 / 1000
@@ -101,8 +105,33 @@ def owv(model, h, col):
 LG, LR = "LightGBM", "Logistic regression"
 BL, PS = "Baseline: load now ≥ X kW (train-tuned)", "Baseline: persistence (overloaded now)"
 rule_name = [i for i in dr.index if i.startswith("Rule")][0]
+
+
+def oci(m, h, metric):
+    r = owci[(owci["model"] == m) & (owci["horizon (min)"] == h) & (owci["metric"] == metric)].iloc[0]
+    return r["low"], r["high"]
+
+
+def odiff(h, metric):
+    r = owd[(owd["horizon (min)"] == h) & (owd["metric"] == metric)].iloc[0]
+    return r["low"], r["high"]
+
+
+def dci(m, metric):
+    r = drci[(drci["model"] == m) & (drci["metric"] == metric)].iloc[0]
+    return r["low"], r["high"]
+
+
+def ddiff(m, metric):
+    r = drd[(drd["model"] == m) & (drd["metric"] == metric)].iloc[0]
+    return r["low"], r["high"]
+
+
+def rng(lh, d=2, pc=False):
+    f = (lambda v: fm(100 * v, 0)) if pc else (lambda v: fm(v, d))
+    return f"{f(lh[0])} to {f(lh[1])}" + ("\u00a0%" if pc else "")
 an_all, an_v = "Isolation Forest (all electrical)", "Isolation Forest (voltage only)"
-n_tests = 17
+n_tests = 18
 
 # ======================================================================= registry
 HEADS, TABLES, FIGURES = [], [], []
@@ -153,9 +182,10 @@ ABSTRACT = (
     f"machine learning tasks were defined as predictions made before the event. A day-ahead LightGBM load forecast "
     f"reaches a mean absolute error of {fm(fcv(F_NW))} kW without weather inputs, {pct(fs['no_weather_improvement_%'], 0)} "
     f"lower than the naive forecast supplied with the data ({fm(fcv(F_BASE))} kW), and {fm(fcv(F_MAIN))} kW with a "
-    f"perfect weather forecast. For overload warnings, a tuned threshold on the present load beats the models 15 to "
-    f"30 minutes ahead; from one hour ahead LightGBM nearly doubles the precision–recall area of that baseline "
-    f"({fm(owv(LG, 60, 'PR-AUC'), 2)} against {fm(owv(BL, 60, 'PR-AUC'), 2)}). A one-line rule, working day and "
+    f"perfect weather forecast. For overload warnings, a tuned threshold on the present load beats the models 15 "
+    f"minutes ahead and matches them at 30 minutes; from one hour ahead LightGBM nearly doubles the precision–recall area of that baseline "
+    f"({fm(owv(LG, 60, 'PR-AUC'), 2)} against {fm(owv(BL, 60, 'PR-AUC'), 2)}), although a weekly block bootstrap "
+    f"puts the 95 % interval of this gain at only {rng(odiff(60, 'PR-AUC'), 3)}. A one-line rule, working day and "
     f"forecast maximum temperature above 30 °C, identifies {int(dr.loc[rule_name, 'overload days caught'])} of "
     f"{int(dr.loc[rule_name, 'overload days'])} overload days in the test period. An independent audit of the "
     "pipeline found no data leakage but corrected the evaluation of the warning task and strengthened the leakage "
@@ -432,9 +462,9 @@ A(para("Four prediction tasks are defined. Table 3.5 gives the target, the infor
        "period, and no test data are used to choose settings (Hewamalage et al., 2023)."))
 tab("Table 3.5. Prediction tasks and evaluation design.", ["Task", "Target", "Split (train / test)", "Metrics"], [
     ["3A Day-ahead load forecast", "Load of every slot of day D, issued at 00:00", "22 Jan–31 Dec 2024 / 1 Jan–4 Jun 2025", "MAE, RMSE, MAPE, R², peak error"],
-    ["3B Overload warning", "Overload at t + h, h = 15, 30, 60, 120 min", "Jan–Jul 2024 / Aug 2024–Jun 2025", "PR-AUC, precision, recall, F1, events warned before onset, false alarms"],
+    ["3B Overload warning", "Overload at t + h, h = 15, 30, 60, 120 min", "Jan–Jul 2024 / Aug 2024–Jun 2025", "PR-AUC, precision, recall, F1, events warned before onset, false alarms; 95 % bootstrap CIs"],
     ["3C Fault detection", "Transformer fault (labels used only for evaluation)", "Unsupervised, whole period", "PR-AUC, precision, recall"],
-    ["3D Day-level risk", "Any overload on day D, issued at 00:00", "Days before / after 1 Aug 2024", "PR-AUC, overload days caught, days flagged"],
+    ["3D Day-level risk", "Any overload on day D, issued at 00:00", "Days before / after 1 Aug 2024", "PR-AUC, overload days caught, days flagged; 95 % bootstrap CIs"],
 ], [2100, 2400, 2460, 2100], align=["left"] * 4, bold_first_col=True)
 A(H2("3.6.1. Day-Ahead Load Forecasting"))
 A(para("Two baselines set the level to beat: the naive forecast supplied with the dataset and a seasonal naive forecast "
@@ -461,6 +491,14 @@ A(para("At time t the model predicts whether the feeder will be overloaded at t 
        "metrics are also reported: an event is a run of consecutive overload records; it is caught if any of its "
        "records is predicted, and warned before onset only if an alarm was issued before the overload started while "
        "the feeder was not already overloaded. False alarms are alarm episodes that do not touch an overload."))
+A(para("The warning and day-level test sets contain only 22 overload events and 21 overload days, so every metric of "
+       "tasks 3B and 3D is reported with a 95 % confidence interval (CI) from a weekly block bootstrap (Efron & "
+       "Tibshirani, 1993; Künsch, 1989). The calendar weeks of the test period are resampled with replacement 2,000 "
+       "times, and every record or day of a drawn week enters with that week's multiplicity. Whole weeks are kept "
+       "together because the records of one overload event or one heat wave are strongly correlated. Models and "
+       "thresholds stay fixed from the training period, so the intervals describe only the sampling uncertainty of "
+       "the test set. All methods are scored on the same replicates, which gives paired intervals for their "
+       "differences; the interval bounds are the 2.5th and 97.5th percentiles."))
 A(H2("3.6.3. Day-Level Overload Risk and Fault Detection"))
 A(para("The day-level task asks at midnight whether the coming day will contain any overload. A one-line rule, "
        "working day (weekday or Saturday) and forecast maximum temperature above T, with T chosen as the highest "
@@ -628,8 +666,8 @@ for h in (15, 30, 60, 120):
                         "–" if pd.isna(r["PR-AUC"]) else fm(r["PR-AUC"], 2), fm(r["precision"], 2), fm(r["recall"], 2),
                         f"{int(r['events caught'])}/{int(r['events'])}", f"{int(r['warned before onset'])}", fm(r["false alarms / month"], 1)])
 A(para("Table 4.5 lists the warning results for all horizons. The test period contains 66 overload records in 22 "
-       "events. The picture depends strongly on the horizon. At 15 and 30 minutes the tuned load threshold beats both "
-       f"models: 15 minutes ahead it reaches a PR-AUC of {fm(owv(BL, 15, 'PR-AUC'), 2)} against {fm(owv(LG, 15, 'PR-AUC'), 2)} "
+       "events. The picture depends strongly on the horizon. At 15 minutes the tuned load threshold beats both "
+       f"models, and at 30 minutes it is at least as good: 15 minutes ahead it reaches a PR-AUC of {fm(owv(BL, 15, 'PR-AUC'), 2)} against {fm(owv(LG, 15, 'PR-AUC'), 2)} "
        f"for LightGBM, catches {int(owv(BL, 15, 'events caught'))} of 22 events and raises only "
        f"{fm(owv(BL, 15, 'false alarms / month'), 1)} false alarms per month. Persistence alone catches "
        f"{int(owv(PS, 15, 'events caught'))} events. However, most of these catches are alarms raised while the overload "
@@ -658,28 +696,62 @@ A(para("The absolute numbers are modest, and there are physical and statistical 
        f"calibration and threshold selection are unstable at longer horizons: LightGBM's chosen threshold falls to "
        f"{fm(owv(LG, 60, 'threshold'), 4)} at 60 minutes and {fm(owv(LG, 120, 'threshold'), 4)} at 120 minutes, which "
        "is a clear limitation of threshold-based alerting on small event counts."))
+A(para(f"With only 22 events, each number in Table 4.5 is uncertain, and the 95 % intervals of single methods are "
+       f"wide. One hour ahead, LightGBM warns before onset for {int(owv(LG, 60, 'warned before onset'))} of 22 events "
+       f"(CI {rng(oci(LG, 60, 'warned before onset (share)'), pc=True)} of events) and the load threshold for "
+       f"{int(owv(BL, 60, 'warned before onset'))} (CI {rng(oci(BL, 60, 'warned before onset (share)'), pc=True)}); "
+       f"the PR-AUC intervals are {rng(oci(LG, 60, 'PR-AUC'))} and {rng(oci(BL, 60, 'PR-AUC'))}. These intervals "
+       f"overlap, but both methods are scored on the same events, so the paired differences in Table 4.6 are much "
+       f"narrower. At 15 minutes the threshold is clearly better: the difference in PR-AUC is "
+       f"{rng(odiff(15, 'PR-AUC'), 3)} and in the share of events caught {rng(odiff(15, 'event recall'))}. At 30 "
+       f"minutes no method is clearly better. One hour ahead LightGBM's advantage excludes zero both in PR-AUC "
+       f"({rng(odiff(60, 'PR-AUC'), 3)}) and in the share of events warned before onset "
+       f"({rng(odiff(60, 'warned before onset (share)'))}), but the lower bounds are close to zero: the gain is real "
+       f"on this test set yet small, and a longer test period is needed to size it. Two hours ahead LightGBM's PR-AUC "
+       f"is higher ({rng(odiff(120, 'PR-AUC'), 3)}) and it raises far fewer false alarms "
+       f"({rng(odiff(120, 'false alarms / month'), 1)} per month), while the share warned before onset no longer "
+       f"differs clearly."))
+_dm = {"PR-AUC": 3, "warned before onset (share)": 2, "event recall": 2, "false alarms / month": 1}
+_d_rows = []
+for h in (15, 30, 60, 120):
+    pr_d = owv(LG, h, "PR-AUC") - owv(BL, h, "PR-AUC")
+    ev_d = (owv(LG, h, "events caught") - owv(BL, h, "events caught")) / 22
+    wb_d = (owv(LG, h, "warned before onset") - owv(BL, h, "warned before onset")) / 22
+    fa_d = owv(LG, h, "false alarms / month") - owv(BL, h, "false alarms / month")
+    _d_rows.append([str(h)] + [f"{fm(v, _dm[k])} ({rng(odiff(h, k), _dm[k])})" for v, k in
+                               [(pr_d, "PR-AUC"), (ev_d, "event recall"), (wb_d, "warned before onset (share)"),
+                                (fa_d, "false alarms / month")]])
+tab("Table 4.6. LightGBM minus the tuned load threshold on the same test events, with 95 % weekly block-bootstrap intervals "
+    "(positive = LightGBM higher).", ["h (min)", "PR-AUC", "Share of events caught", "Share warned before onset", "False alarms / month"],
+    _d_rows, [700, 2500, 2100, 2000, 1760], align=["center"] * 5, sz=18)
 A(H2("4.6. Day-Level Overload Risk"))
-dr_rows = [[n, fm(r["PR-AUC"], 2), fm(r["ROC-AUC"], 2), f"{int(r['flagged days'])}",
+dr_rows = [[n, f"{fm(r['PR-AUC'], 2)} ({rng(dci(n, 'PR-AUC'))})", fm(r["ROC-AUC"], 2), f"{int(r['flagged days'])}",
             f"{int(r['overload days caught'])}/{int(r['overload days'])}"] for n, r in dr.iterrows()]
 A(para(f"Because the exact start of an overload is hard to predict, the risk can be judged a day ahead instead. Table "
-       f"4.6 shows the results on the {int(dr.iloc[0]['overload days'])} overload days of the test period. The rule "
+       f"4.7 shows the results on the {int(dr.iloc[0]['overload days'])} overload days of the test period. The rule "
        f"'working day and forecast maximum temperature above 30 °C' flags {int(dr.loc[rule_name, 'flagged days'])} of "
-       f"307 test days and catches {int(dr.loc[rule_name, 'overload days caught'])} overload days; its PR-AUC "
-       f"({fm(dr.loc[rule_name, 'PR-AUC'], 2)}) is higher than that of both models. With the same safety-first "
+       f"307 test days and catches {int(dr.loc[rule_name, 'overload days caught'])} overload days (recall CI "
+       f"{rng(dci(rule_name, 'recall'), pc=True)}); its PR-AUC ({fm(dr.loc[rule_name, 'PR-AUC'], 2)}) is the highest, "
+       f"but the paired difference to LightGBM ({rng(ddiff(LG, 'PR-AUC'))}) and to logistic regression "
+       f"({rng(ddiff(LR, 'PR-AUC'))}) includes zero, so the models do not beat the rule. The rule's clear advantage is "
+       f"precision: both models are less precise, by {rng((-ddiff(LG, 'precision')[1], -ddiff(LG, 'precision')[0]))} "
+       f"(LightGBM) and {rng((-ddiff(LR, 'precision')[1], -ddiff(LR, 'precision')[0]))} (logistic regression), "
+       f"meaning more days flagged for nothing. With the same safety-first "
        f"threshold policy (using 5-fold weekly out-of-fold probabilities), logistic regression flags "
        f"{int(dr.loc[LR, 'flagged days'])} days to catch {int(dr.loc[LR, 'overload days caught'])}, while LightGBM "
        f"catches {int(dr.loc[LG, 'overload days caught'])} of {int(dr.loc[LG, 'overload days'])} only by flagging "
        f"{int(dr.loc[LG, 'flagged days'])} days because its out-of-fold threshold collapses to "
        f"{fm(dr.loc[LG, 'threshold'], 4)}. The three days missed by the rule are the winter heating mornings of "
        f"Section 4.5 (Figure 4.12)."))
-tab("Table 4.6. Day-level overload risk on the test period.", ["Method", "PR-AUC", "ROC-AUC", "Days flagged", "Overload days caught"],
-    dr_rows, [3660, 1200, 1200, 1400, 1600], align=["left"] + ["center"] * 4)
+tab("Table 4.7. Day-level overload risk on the test period (PR-AUC with its 95 % weekly block-bootstrap interval).",
+    ["Method", "PR-AUC (95 % CI)", "ROC-AUC", "Days flagged", "Overload days caught"],
+    dr_rows, [3260, 2000, 1100, 1200, 1500], align=["left"] + ["center"] * 4)
 fig(FIG / "20_day_risk.png", "Figure 4.12. Daily maximum temperature of the test days with the overload days and the rule threshold.", 16)
 A(para("For an operator this is the most useful result of the warning tasks: on a hot working day, the use of the "
        "workshop machines in the afternoon can be planned so that they do not run together with the full cooling "
        "load. A simple rule is also easier to explain and to trust than a model."))
 A(H2("4.7. Unsupervised Fault Detection"))
-A(para(f"Table 4.7 shows the Isolation Forest results. On all electrical columns it flags 150 records but only "
+A(para(f"Table 4.8 shows the Isolation Forest results. On all electrical columns it flags 150 records but only "
        f"{int(anb.get('Transformer fault', 0))} of them is a fault: {int(anb.get('Overload', 0))} are overloads and "
        f"{int(anb.iloc[-1])} are other rare states such as high export or a low power factor at light load. These are "
        f"real anomalies, but not the ones that were sought. On the voltage alone the detector ranks the faults "
@@ -689,7 +761,7 @@ A(para(f"Table 4.7 shows the Isolation Forest results. On all electrical columns
        f"'auto' flags over 8,500 records with precision 0.01). Figure 4.13 shows the operating points."))
 an_rows = [[n.replace("-3.5", "−3.5"), "–" if pd.isna(r["PR-AUC"]) else fm(r["PR-AUC"], 3), fm(r["precision"], 2), fm(r["recall"], 2), f"{int(r['flagged'])}"]
            for n, r in an.iterrows()]
-tab("Table 4.7. Fault detection results (102 fault records).", ["Method", "PR-AUC", "Precision", "Recall", "Flagged"],
+tab("Table 4.8. Fault detection results (102 fault records).", ["Method", "PR-AUC", "Precision", "Recall", "Flagged"],
     an_rows, [3860, 1300, 1300, 1300, 1300], align=["left"] + ["center"] * 4)
 fig(FIG / "19_fault_operating_points.png", "Figure 4.13. Voltage against current; transformer faults and the voltage rule.", 12.5)
 A(para("The lesson is that an unsupervised detector finds what is unusual in the features it is given, not what the "
@@ -713,12 +785,12 @@ fig(SHOT / "04_rules.png", "Figure 4.15. Rules tab with the interactive rule che
 fig(SHOT / "05_load_forecast.png", "Figure 4.16. Load forecast tab with a test week of the main model.", 16)
 A(H2("4.9. Independent Audit and Corrections"))
 A(para("The independent review (Section 3.8) found no leakage in the features or the targets. It did find problems in "
-       "the evaluation, the tests and the application, which were corrected before the results above were produced. Table 4.8 lists "
+       "the evaluation, the tests and the application, which were corrected before the results above were produced. Table 4.9 lists "
        "them. The most important correction concerned the warning task: before the audit, the only baseline used a "
        "hand-picked threshold while the models had tuned thresholds, and the event metric counted alarms raised during "
        "an ongoing overload as warnings. The earlier conclusion that the 15-minute warning was a success did not "
        "survive the correction."))
-tab("Table 4.8. Findings of the independent audit and their correction.", ["Finding", "Correction"], [
+tab("Table 4.9. Findings of the independent audit and their correction.", ["Finding", "Correction"], [
     ["The overload warning was compared only with an untuned load threshold; a tuned threshold beats the models at 15–30 min.", "Tuned threshold and persistence added as baselines; conclusions limited to horizons of 1 h and more."],
     ["'Events caught' counted alarms issued after an overload had started.", "New metric 'warned before onset'."],
     ["Thresholds chosen on out-of-fold probabilities were unstable (near zero for long horizons).", "Model settings changed (no class reweighting); the instability is reported as a limitation."],
@@ -749,8 +821,10 @@ A(para("The strongest results of the project are methodological. Both labels tur
        "warning system. Without physics checks, rule tests, tuned baselines and leakage tests, several results of "
        "this report would have looked better and been wrong. The main limitation is that the data are synthetic: they "
        "contain only what the generator put in, and the results do not prove how the methods perform on a real "
-       "building (Jordon et al., 2022). The test set of the warning task is small (22 events), so its event metrics "
-       "have wide uncertainty; out-of-fold probability thresholds are unstable at long horizons and in day-level "
+       f"building (Jordon et al., 2022). The test set of the warning task is small (22 events): one hour ahead, the 95 % "
+       f"interval for the share of events LightGBM warns before onset runs from "
+       f"{rng(oci(LG, 60, 'warned before onset (share)'), pc=True)}, and only paired comparisons on the same events "
+       f"separate the methods; out-of-fold probability thresholds are unstable at long horizons and in day-level "
        "risk; and the weather features assume a forecast that is better than available in practice."))
 
 # ======================================================================= 5 CONCLUSION
@@ -764,7 +838,7 @@ tab("Table 5.1. Achievement of the objectives.", ["Objective", "Result", "Status
     ["O2: Explore and visualize", "Daily, weekly, seasonal and temperature patterns; label occurrence", "Met"],
     ["O3: Explain the labels", "Both labels reproduced exactly by if-else rules", "Met"],
     ["O4: Day-ahead forecast", f"MAE {fm(fcv(F_NW))} kW without weather vs. {fm(fcv(F_BASE))} kW baseline", "Met"],
-    ["O5: Overload warning", "Models beat tuned baselines from 1 h ahead; a temperature rule finds 18 of 21 overload days; short horizons solved by a threshold", "Partly met"],
+    ["O5: Overload warning", "Models beat tuned baselines from 1 h ahead (paired 95 % intervals exclude zero, gain small); a temperature rule finds 18 of 21 overload days; short horizons solved by a threshold", "Partly met"],
     ["O6: Fault detection", "Measured honestly: unsupervised detection fails on all features; voltage limit suffices", "Met"],
     ["O7: Offline application", "PySide6 application packaged and tested on Linux; Windows installer built and start-up tested automatically, not yet tested on a Windows computer", "Mostly met"],
     ["O8: Reproducibility", f"One command reproduces all analysis outputs; {n_tests} tests incl. randomized leakage tests (gen.py external)", "Met"],
@@ -779,7 +853,8 @@ A(para("The project contributes a reusable protocol for load monitoring data: ph
 A(para("Several limitations bound these conclusions. First, the dataset is synthetic (generated externally by gen.py), "
        "so all results characterize the physical generator rather than a measured building. Second, the day-ahead "
        "test set (January–June 2025) does not cover a full summer, and the overload warning test set contains only "
-       "22 events, giving wide statistical uncertainty and unstable near-zero out-of-fold thresholds in tasks 3B and "
+       "22 events, giving wide statistical uncertainty (quantified with weekly block-bootstrap intervals in Sections "
+       "4.5 and 4.6) and unstable near-zero out-of-fold thresholds in tasks 3B and "
        "3D. Third, the weather-enabled models assume a perfect forecast (including a full-day maximum temperature "
        "forecast in task 3B), and the stand-alone desktop package has been tested by hand only on Linux; on Windows "
        "it has only passed an automated start-up test."))
@@ -803,6 +878,7 @@ REFS = [
     "Chen, T., & Guestrin, C. (2016). XGBoost: A scalable tree boosting system. In *Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining* (pp. 785–794). Association for Computing Machinery. https://doi.org/10.1145/2939672.2939785",
     "Cox, D. R. (1958). The regression analysis of binary sequences. *Journal of the Royal Statistical Society: Series B (Methodological), 20*(2), 215–232. https://doi.org/10.1111/j.2517-6161.1958.tb00292.x",
     "Dong, Q., Huang, R., Cui, C., Towey, D., Zhou, L., Tian, J., & Wang, J. (2025). Short-term electricity-load forecasting by deep learning: A comprehensive survey. *Engineering Applications of Artificial Intelligence, 154*, Article 110980. https://doi.org/10.1016/j.engappai.2025.110980",
+    "Efron, B., & Tibshirani, R. J. (1993). *An introduction to the bootstrap*. Chapman & Hall/CRC. https://doi.org/10.1201/9780429246593",
     "Erbs, D. G., Klein, S. A., & Duffie, J. A. (1982). Estimation of the diffuse radiation fraction for hourly, daily and monthly-average global radiation. *Solar Energy, 28*(4), 293–302. https://doi.org/10.1016/0038-092X(82)90302-4",
     "Fang, X., Misra, S., Xue, G., & Yang, D. (2012). Smart grid—The new and improved power grid: A survey. *IEEE Communications Surveys & Tutorials, 14*(4), 944–980. https://doi.org/10.1109/SURV.2011.101911.00087",
     "Friedman, J. H. (2001). Greedy function approximation: A gradient boosting machine. *The Annals of Statistics, 29*(5), 1189–1232. https://doi.org/10.1214/aos/1013203451",
@@ -828,6 +904,7 @@ REFS = [
     "Ke, G., Meng, Q., Finley, T., Wang, T., Chen, W., Ma, W., Ye, Q., & Liu, T.-Y. (2017). LightGBM: A highly efficient gradient boosting decision tree. In I. Guyon, U. von Luxburg, S. Bengio, H. Wallach, R. Fergus, S. Vishwanathan, & R. Garnett (Eds.), *Advances in Neural Information Processing Systems* (Vol. 30, pp. 3146–3154). Curran Associates.",
     "Kong, W., Dong, Z. Y., Jia, Y., Hill, D. J., Xu, Y., & Zhang, Y. (2019). Short-term residential load forecasting based on LSTM recurrent neural network. *IEEE Transactions on Smart Grid, 10*(1), 841–851. https://doi.org/10.1109/TSG.2017.2753802",
     "Krekel, H., Oliveira, B., Pfannschmidt, R., Bruynooghe, F., Laugher, B., & Bruhin, F. (2004). *pytest* [Computer software]. https://github.com/pytest-dev/pytest",
+    "Künsch, H. R. (1989). The jackknife and the bootstrap for general stationary observations. *The Annals of Statistics, 17*(3), 1217–1241. https://doi.org/10.1214/aos/1176347265",
     "Liu, F. T., Ting, K. M., & Zhou, Z.-H. (2008). Isolation forest. In *2008 Eighth IEEE International Conference on Data Mining* (pp. 413–422). IEEE. https://doi.org/10.1109/ICDM.2008.17",
     "Makridakis, S., Spiliotis, E., & Assimakopoulos, V. (2018). Statistical and machine learning forecasting methods: Concerns and ways forward. *PLOS ONE, 13*(3), Article e0194889. https://doi.org/10.1371/journal.pone.0194889",
     "McKinney, W. (2010). Data structures for statistical computing in Python. In *Proceedings of the 9th Python in Science Conference* (pp. 56–61). https://doi.org/10.25080/Majora-92bf1922-00a",
@@ -945,7 +1022,7 @@ for t in (E[38], E[46], E[49]): clear_borders(t)
 ABBR = [("AEMO", "Australian Energy Market Operator"), ("AER", "Average Error Rate"), ("AI", "Artificial Intelligence"),
         ("ARIMA", "Autoregressive Integrated Moving Average"), ("ARMA", "Autoregressive Moving Average"),
         ("BWO", "Beluga Whale Optimization"), ("CBLSTM-AE", "Convolutional Bidirectional LSTM with Autoencoder"),
-        ("CENELEC", "European Committee for Electrotechnical Standardization"), ("CSV", "Comma-Separated Values"),
+        ("CENELEC", "European Committee for Electrotechnical Standardization"), ("CI", "Confidence Interval"), ("CSV", "Comma-Separated Values"),
         ("DOCX", "Office Open XML Document"), ("EN", "European Standard"),
         ("ERCOT", "Electric Reliability Council of Texas"), ("F1", "Harmonic mean of precision and recall"),
         ("FE", "FirstEnergy (utility grid dataset)"), ("FN", "False Negatives"), ("FP", "False Positives"),

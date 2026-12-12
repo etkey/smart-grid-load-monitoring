@@ -1,0 +1,13 @@
+model,metric,low,high
+Rule: working day & Tmax > 30.0 °C,PR-AUC,0.37214125445421226,0.8805253942819111
+Rule: working day & Tmax > 30.0 °C,recall,0.6,1.0
+Rule: working day & Tmax > 30.0 °C,precision,0.13039971949509122,0.5
+Rule: working day & Tmax > 30.0 °C,flagged days,31.0,87.0
+Logistic regression,PR-AUC,0.21847424265124382,0.8308191960346956
+Logistic regression,recall,0.6,1.0
+Logistic regression,precision,0.07142857142857142,0.3414738378153012
+Logistic regression,flagged days,60.0,126.0
+LightGBM,PR-AUC,0.33091756160506164,0.874164544614914
+LightGBM,recall,0.6923076923076923,1.0
+LightGBM,precision,0.08331185567010313,0.3333333333333333
+LightGBM,flagged days,66.0,119.0

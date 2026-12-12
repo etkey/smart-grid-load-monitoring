@@ -1,0 +1,61 @@
+horizon (min),model,metric,low,high
+15,Logistic regression,event recall,0.2608695652173913,0.8
+15,Logistic regression,warned before onset (share),0.0,0.0
+15,Logistic regression,false alarms / month,0.0,0.6931596091205211
+15,Logistic regression,PR-AUC,0.3324702898846266,0.7172924525347275
+15,LightGBM,event recall,0.3570378151260506,0.7647058823529411
+15,LightGBM,warned before onset (share),0.06666666666666667,0.3225806451612903
+15,LightGBM,false alarms / month,0.19804560260586318,2.2775244299674267
+15,LightGBM,PR-AUC,0.317909394103265,0.6112443593014513
+15,Baseline: persistence (overloaded now),event recall,0.6666666666666666,1.0
+15,Baseline: persistence (overloaded now),warned before onset (share),0.0,0.0
+15,Baseline: persistence (overloaded now),false alarms / month,0.0,0.8912052117263842
+15,Baseline: load now ≥ X kW (train-tuned),event recall,0.8147569444444445,1.0
+15,Baseline: load now ≥ X kW (train-tuned),warned before onset (share),0.0,0.4827586206896552
+15,Baseline: load now ≥ X kW (train-tuned),false alarms / month,0.0,0.4951140065146579
+15,Baseline: load now ≥ X kW (train-tuned),PR-AUC,0.39818355709541337,0.776014062836502
+30,Logistic regression,event recall,0.1111111111111111,0.5454545454545454
+30,Logistic regression,warned before onset (share),0.0,0.0
+30,Logistic regression,false alarms / month,0.0,0.6931596091205211
+30,Logistic regression,PR-AUC,0.0898660832875863,0.5129519691601326
+30,LightGBM,event recall,0.4,0.8333333333333334
+30,LightGBM,warned before onset (share),0.15384615384615385,0.5555555555555556
+30,LightGBM,false alarms / month,0.4951140065146579,3.267752442996742
+30,LightGBM,PR-AUC,0.146992150538528,0.4351038658565579
+30,Baseline: persistence (overloaded now),event recall,0.3,0.7894736842105263
+30,Baseline: persistence (overloaded now),warned before onset (share),0.0,0.0
+30,Baseline: persistence (overloaded now),false alarms / month,0.19804560260586318,1.9804560260586317
+30,Baseline: load now ≥ X kW (train-tuned),event recall,0.4166666666666667,0.7895285087719295
+30,Baseline: load now ≥ X kW (train-tuned),warned before onset (share),0.0,0.34486074270557016
+30,Baseline: load now ≥ X kW (train-tuned),false alarms / month,0.29706840390879474,1.8814332247557002
+30,Baseline: load now ≥ X kW (train-tuned),PR-AUC,0.11404438354344718,0.5542274536046032
+60,Logistic regression,event recall,0.0,0.25
+60,Logistic regression,warned before onset (share),0.0,0.16666666666666666
+60,Logistic regression,false alarms / month,0.0,0.4951140065146579
+60,Logistic regression,PR-AUC,0.06011406181636951,0.28206531806569196
+60,LightGBM,event recall,0.2857142857142857,0.7142857142857143
+60,LightGBM,warned before onset (share),0.2222222222222222,0.7
+60,LightGBM,false alarms / month,0.39609120521172636,3.168729641693811
+60,LightGBM,PR-AUC,0.06757821709374806,0.46926819355870475
+60,Baseline: persistence (overloaded now),event recall,0.0,0.4166666666666667
+60,Baseline: persistence (overloaded now),warned before onset (share),0.0,0.0
+60,Baseline: persistence (overloaded now),false alarms / month,0.6931596091205211,2.871661237785016
+60,Baseline: load now ≥ X kW (train-tuned),event recall,0.13333333333333333,0.625
+60,Baseline: load now ≥ X kW (train-tuned),warned before onset (share),0.05555555555555555,0.4482758620689655
+60,Baseline: load now ≥ X kW (train-tuned),false alarms / month,0.8912052117263842,4.753094462540716
+60,Baseline: load now ≥ X kW (train-tuned),PR-AUC,0.02505837400906595,0.28426401415744046
+120,Logistic regression,event recall,0.0,0.2222222222222222
+120,Logistic regression,warned before onset (share),0.0,0.2222222222222222
+120,Logistic regression,false alarms / month,0.0,0.7921824104234527
+120,Logistic regression,PR-AUC,0.09281346435578235,0.20896283264423157
+120,LightGBM,event recall,0.2,0.7273601398601394
+120,LightGBM,warned before onset (share),0.2,0.7273601398601394
+120,LightGBM,false alarms / month,0.39609120521172636,3.069706840390879
+120,LightGBM,PR-AUC,0.06839921947278356,0.3452053868371159
+120,Baseline: persistence (overloaded now),event recall,0.0,0.0
+120,Baseline: persistence (overloaded now),warned before onset (share),0.0,0.0
+120,Baseline: persistence (overloaded now),false alarms / month,0.8912052117263842,3.7628664495114004
+120,Baseline: load now ≥ X kW (train-tuned),event recall,0.23076923076923078,0.5
+120,Baseline: load now ≥ X kW (train-tuned),warned before onset (share),0.23076923076923078,0.5
+120,Baseline: load now ≥ X kW (train-tuned),false alarms / month,6.533029315960915,13.467100977198696
+120,Baseline: load now ≥ X kW (train-tuned),PR-AUC,0.009316104651628318,0.0738926645180861

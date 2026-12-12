@@ -160,9 +160,9 @@ with tabs[4]:
                 "Overloads are rare (0.3 %), so we report PR-AUC, recall and events, not accuracy.\n\n"
                 "- **Warned before onset**: the alarm came *before* the overload started. 'Events caught' also counts "
                 "alarms raised while the overload was already running.\n"
-                "- **Finding:** at 15–30 min a train-tuned threshold on the current load beats the ML models. "
-                "From ~1 h ahead LightGBM clearly beats the baselines (PR-AUC ≈ 0.27 vs 0.15) and warns before "
-                "onset for more events. 3 test events are winter heating overloads with no example in training.")
+                "- **Finding:** at 15 min a train-tuned threshold on the current load beats the ML models; at 30 min "
+                "neither is clearly better. From ~1 h ahead LightGBM beats the baselines (PR-AUC ≈ 0.27 vs 0.15; "
+                "paired 95 % bootstrap interval of the gain 0.002 to 0.196) and warns before onset for more events. 3 test events are winter heating overloads with no example in training.")
     ow = table("11_overload_warning_results.csv")
     st.dataframe(ow.style.format(precision=3), width="stretch", hide_index=True)
     l, r = st.columns(2)
