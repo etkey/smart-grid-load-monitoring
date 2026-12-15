@@ -16,7 +16,7 @@ bash desktop/build_app.sh             # stand-alone Linux package -> dist/SmartG
 #   (also built automatically by .github/workflows/build-windows.yml: installer + portable zip)
 bash report/build.sh report/template_final.docx report/out   # final report -> report/out/Final_Report.docx/.pdf
 .venv/bin/python report/make_slide_figures.py && .venv/bin/python report/build_presentation.py
-                                      # presentation -> report/out/Final_Presentation.pptx (13 slides + 4 backup)
+                                      # presentation -> report/out/Final_Presentation.pptx (13 slides + 5 backup)
 .venv/bin/streamlit run app/dashboard.py   # optional browser dashboard (not part of the report)
 ```
 
@@ -30,6 +30,7 @@ bash report/build.sh report/template_final.docx report/out   # final report -> r
 | 3C | `src/step3c_anomaly.py` | Unsupervised fault detection (Isolation Forest) |
 | 3D | `src/step3d_day_risk.py` | Day-level overload risk: will today have an overload? (rule vs. ML) |
 | 4 | `desktop/main.py` | Offline desktop application (PySide6, packaged with PyInstaller) |
+| 0 | `data/generator/generate_adana_dataset.py` | Physics-based generation of `data/raw_data.csv` (see `data/generator/README.md`) |
 | – | `report/` | Builds the final report into the faculty template (`build.sh`, `build_report.py`) |
 | – | `app/dashboard.py` | Optional Streamlit dashboard |
 | 5 | `tests/test_project.py` | Rule unit tests, data integrity, leakage tests (every measured column after the forecast time is perturbed; verified to catch injected leaks) |
@@ -65,7 +66,7 @@ bash report/build.sh report/template_final.docx report/out   # final report -> r
 - Overload test set: 66 records / 22 events, so the metrics have wide uncertainty. Steps 3B and 3D report
   95 % weekly block-bootstrap intervals (`src/bootstrap.py`, 2,000 replicates, thresholds fixed from training):
   tables 18–21 in `outputs/tables/`.
-- Data generation: `data/raw_data.csv` was generated externally by `gen.py` (seed 20241; not bundled in this repository).
+- Data generation: `data/raw_data.csv` is produced by `data/generator/generate_adana_dataset.py` (seed 20241, byte-identical output; see `data/generator/README.md` and Appendix E of the final report).
 - Independent audits (leakage, evaluation, packaging, report) were run and their fixes are applied: fair baselines,
   "warned before onset" metric (excluding ongoing overloads), randomized leakage tests across tasks 3A/3B/3D,
   truly weather-free no-weather baseline, weekly grouped CV in 3D, read-only-safe frozen packaging, and corrected claims.
